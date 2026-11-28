@@ -1,0 +1,1 @@
+var e=`scroll`;function t(e){return e===`wrap`?`scroll`:`wrap`}export{t as n,e as t};
