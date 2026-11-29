@@ -1,7 +1,9 @@
 # bapX Agents for Android
 
 The Android app opens an existing bapX Agents workspace over HTTPS in the
-phone’s browser session. Sign-in cookies stay with that browser. The hosted
+phone’s browser session. The launcher selects a general HTTPS browser and pins
+the package, even when it falls back to an ordinary tab. Sign-in cookies stay
+with that browser. The hosted
 workspace owns project access, thread creation and reconnection. Keep the
 workspace service and its agent runtime available independently of a desktop.
 

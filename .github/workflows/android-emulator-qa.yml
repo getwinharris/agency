@@ -175,7 +175,7 @@ jobs:
 
           browser_component=$("${device[@]}" shell cmd package resolve-activity --brief \
             -a android.intent.action.VIEW -c android.intent.category.BROWSABLE \
-            -d "$BAPX_ANDROID_WORKSPACE_URL" | tr -d '\r' | tail -1)
+            -d https://example.invalid/ | tr -d '\r' | tail -1)
           [[ $browser_component == */* && $browser_component != android/* ]] || {
             printf 'The emulator needs a default HTTPS browser. Resolver returned %s\n' "$browser_component" >&2
             exit 1
@@ -194,6 +194,19 @@ jobs:
             local event=$1 count=$2
             for _ in {1..35}; do
               [[ $(grep -cx "$event" "$fixture/fixture.log" || true) -ge $count ]] && return
+              sleep 1
+            done
+            return 1
+          }
+          await_browser() {
+            local resumed
+            for _ in {1..15}; do
+              resumed=$("${device[@]}" shell dumpsys activity activities \
+                | grep -E 'mResumedActivity|topResumedActivity' || true)
+              if grep -Fq "$browser/" <<< "$resumed"; then
+                printf 'Confirmed intended browser package: %s\n' "$browser"
+                return 0
+              fi
               sleep 1
             done
             return 1
@@ -232,6 +245,7 @@ jobs:
             sleep 1
           done
           await_fixture signed-out 1
+          await_browser
           tapped=false
           for _ in {1..8}; do
             if tap_control 'Sign in to test workspace'; then tapped=true; break; fi
@@ -247,4 +261,5 @@ jobs:
           "${device[@]}" shell am force-stop "$browser"
           "${device[@]}" shell am start -W -n in.bapx.agents/.WorkspaceActivity
           await_fixture signed-in "$((previous + 1))"
+          await_browser
           echo 'Installed the Android APK, opened an isolated HTTPS workspace and retained browser sign-in across process restarts.'

@@ -3,6 +3,9 @@ package in.bapx.agents;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -12,6 +15,9 @@ import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class WorkspaceActivity extends Activity {
     private TextView status;
@@ -59,21 +65,62 @@ public final class WorkspaceActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private static Intent httpsIntent(Uri uri) {
+        return new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+    }
+
+    private String preferredBrowser() {
+        PackageManager packages = getPackageManager();
+        // Discover a general web handler without resolving the actual workspace link.
+        Intent probe = httpsIntent(Uri.parse("https://example.invalid/"));
+        int defaultMatch = PackageManager.MATCH_DEFAULT_ONLY;
+        ResolveInfo preferred = packages.resolveActivity(probe, defaultMatch);
+        Set<String> browsers = new LinkedHashSet<>();
+        for (ResolveInfo result : packages.queryIntentActivities(
+                probe, defaultMatch | PackageManager.GET_RESOLVED_FILTER)) {
+            IntentFilter filter = result.filter;
+            if (result.activityInfo != null && filter != null
+                    && filter.countDataAuthorities() == 0
+                    && filter.countDataPaths() == 0
+                    && filter.countDataSchemeSpecificParts() == 0) {
+                browsers.add(result.activityInfo.packageName);
+            }
+        }
+        if (preferred != null && preferred.activityInfo != null
+                && browsers.contains(preferred.activityInfo.packageName)) {
+            return preferred.activityInfo.packageName;
+        }
+        return browsers.isEmpty() ? null : browsers.iterator().next();
+    }
+
     private void openWorkspace() {
-        Uri workspace = Uri.parse(getString(R.string.workspace_url));
-        Intent tab = new Intent(Intent.ACTION_VIEW, workspace);
-        tab.addCategory(Intent.CATEGORY_BROWSABLE);
-        // Opt in to a Custom Tab with the preferred browser and its existing cookie store.
-        // Browsers that do not support Custom Tabs open the same HTTPS URL normally.
-        Bundle extras = new Bundle();
-        extras.putBinder("android.support.customtabs.extra.SESSION", null);
-        tab.putExtras(extras);
+        String browser = preferredBrowser();
+        if (browser != null) {
+            Uri workspace = Uri.parse(getString(R.string.workspace_url));
+            Intent ordinary = httpsIntent(workspace).setPackage(browser);
+            Intent service = new Intent("android.support.customtabs.action.CustomTabsService")
+                    .setPackage(browser);
+            if (getPackageManager().resolveService(service, 0) != null) {
+                Intent tab = new Intent(ordinary);
+                Bundle extras = new Bundle();
+                extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                tab.putExtras(extras);
+                if (launchInBrowser(tab)) return;
+            }
+            // Keep the explicit package even when Custom Tabs is unavailable.
+            if (launchInBrowser(ordinary)) return;
+        }
+        status.setText("Install or enable a web browser to open your workspace.");
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private boolean launchInBrowser(Intent intent) {
         try {
-            startActivity(tab);
+            startActivity(intent);
             status.setVisibility(View.GONE);
-        } catch (ActivityNotFoundException error) {
-            status.setText("Install a web browser to open your workspace.");
-            status.setVisibility(View.VISIBLE);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException error) {
+            return false;
         }
     }
 }
