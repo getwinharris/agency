@@ -234,8 +234,9 @@ member UUID in `binding.core_id`, `binding.workspace_id`, and
 `binding.account_id`. Set `CLOUDROOM_INSTANCE` to the approved Core ID. The
 `grants` map uses lowercase SHA-256 digests of the complete
 `bapx-device-v1.` credential. Each grant has `issued_at` and `expires_at` in Unix
-seconds. Replace the ledger atomically. Keep both files outside the source
-checkout, owned by the Core service user with mode 0600. Protect every ancestor
+seconds. Expiry must be 1 to 28,800 seconds after issue. Replace the ledger
+atomically. Keep both files outside the source checkout, owned by the Core service
+user with mode 0600. Protect every ancestor
 against workload writes and symlinks. Treat the private Core, volume, and
 harness account as dedicated to this member.
 

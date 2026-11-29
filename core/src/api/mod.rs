@@ -546,11 +546,11 @@ async fn authenticate(
     {
         access.authenticate(token).await
     } else {
-        None
+        Err(device_access::DeviceCheckError::Invalid)
     };
     let mut response = if operator {
         next.run(request).await
-    } else if let Some(device) = device {
+    } else if let Ok(device) = device {
         if device_route_allowed(&auth.manager, &device, &mut request).await {
             request
                 .extensions_mut()
@@ -573,6 +573,13 @@ async fn authenticate(
             )
                 .into_response()
         }
+    } else if matches!(device, Err(device_access::DeviceCheckError::Busy)) {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::RETRY_AFTER, "1")],
+            Json(json!({"error":"device verification is temporarily busy"})),
+        )
+            .into_response()
     } else {
         (
             StatusCode::UNAUTHORIZED,

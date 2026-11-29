@@ -213,7 +213,40 @@ def main():
              'synthetic device turn completed')
         history = get(uri+'/events')['events']
         assert 'managed fixture ready' in json.dumps(history)
-        assert get(uri+'/events')['events'] == history
+        later_history = get(uri+'/events')['events']
+        assert later_history[:len(history)] == history
+        assert len(history) >= 2
+
+        def first_stream_record(after=None):
+            headers = {'Authorization': 'Bearer ' + device, 'Accept': 'text/event-stream'}
+            if after is not None:
+                headers['Last-Event-ID'] = str(after)
+            with_stream = http.client.HTTPConnection('127.0.0.1', 19842, timeout=5)
+            try:
+                with_stream.request('GET', uri+'/stream?after=0', headers=headers)
+                response = with_stream.getresponse()
+                assert response.status == 200, response.status
+                assert response.getheader('Content-Type').startswith('text/event-stream')
+                deadline = time.monotonic() + 5
+                fields = {}
+                while time.monotonic() < deadline:
+                    line = response.readline(65537)
+                    assert line and len(line) <= 65536, 'unexpected SSE EOF or oversized line'
+                    if line in (b'\n', b'\r\n'):
+                        if fields.get('event') == 'record':
+                            return int(fields['id']), json.loads(fields['data'])
+                        fields.clear()
+                    elif b':' in line and not line.startswith(b':'):
+                        key, value = line.decode().rstrip('\r\n').split(':', 1)
+                        fields[key] = value.removeprefix(' ')
+                raise AssertionError('managed-device stream did not return a complete record')
+            finally:
+                with_stream.close()
+
+        seen_id, seen = first_stream_record()
+        assert seen == history[0] and seen_id == seen['sequence'], (seen_id, seen)
+        resumed_id, resumed = first_stream_record(after=seen_id)
+        assert resumed == history[1] and resumed_id == resumed['sequence'] > seen_id, (resumed_id, resumed)
         sessions = {entry['session_id'] for entry in get('/v1/sessions')['sessions']}
         assert sid in sessions and 'cr_provision-operator-project' not in sessions
         get('/v1/sessions/cr_provision-operator-project',403)
@@ -222,7 +255,7 @@ def main():
         get('/v1/sessions',401)
         assert session(sid)['receipts']['device-turn']['state']=='completed'
         assert session('cr_provision-operator-project')
-        passed('protected local-history Core started with a scoped device, retained history on reconnect, revoked it, and preserved operator access')
+        passed('protected local-history Core started with a scoped device, retained history on reconnect and resumed SSE at the next record, revoked it, and preserved operator access')
     try:
         if managed:
             managed_checks()

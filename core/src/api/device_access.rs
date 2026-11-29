@@ -16,7 +16,10 @@ use std::{
     task::{Context, Poll},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::Semaphore;
+use tokio::{
+    sync::Semaphore,
+    time::{Sleep, sleep, timeout},
+};
 use tokio_stream::Stream;
 
 const STATE_BINDING_FILE: &str = "device-owner.json";
@@ -25,6 +28,16 @@ const MAX_POLICY_BYTES: u64 = 64 * 1024;
 const MAX_GRANTS: usize = 128;
 const MAX_LIFETIME_SECONDS: u64 = 8 * 60 * 60;
 const REVOCATION_INTERVAL: Duration = Duration::from_millis(500);
+const RECHECK_DEADLINE: Duration = Duration::from_millis(250);
+const RECHECK_BACKOFF: Duration = Duration::from_millis(20);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DeviceCheckError {
+    Invalid,
+    Busy,
+}
+
+type DeviceCheck = Pin<Box<dyn Future<Output = bool> + Send>>;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +69,7 @@ pub(crate) struct DeviceAccess {
     reads: Arc<Semaphore>,
 }
 
+#[derive(Clone)]
 pub(super) struct DeviceLease {
     access: Arc<DeviceAccess>,
     digest: String,
@@ -95,10 +109,15 @@ impl DeviceAccess {
         Ok(())
     }
 
-    pub(super) async fn authenticate(self: &Arc<Self>, token: &str) -> Option<DeviceLease> {
-        let suffix = token.strip_prefix(TOKEN_PREFIX)?;
+    pub(super) async fn authenticate(
+        self: &Arc<Self>,
+        token: &str,
+    ) -> Result<DeviceLease, DeviceCheckError> {
+        let suffix = token
+            .strip_prefix(TOKEN_PREFIX)
+            .ok_or(DeviceCheckError::Invalid)?;
         if !hex_digest(suffix) {
-            return None;
+            return Err(DeviceCheckError::Invalid);
         }
         let digest = digest::digest(&digest::SHA256, token.as_bytes())
             .as_ref()
@@ -109,7 +128,8 @@ impl DeviceAccess {
             access: Arc::clone(self),
             digest,
         };
-        lease.valid().await.then_some(lease)
+        lease.verify().await?;
+        Ok(lease)
     }
 }
 
@@ -118,13 +138,13 @@ impl DeviceLease {
         &self.access.binding.workspace_id
     }
 
-    async fn valid(&self) -> bool {
-        let Ok(permit) = Arc::clone(&self.access.reads).try_acquire_owned() else {
-            return false;
-        };
+    async fn verify(&self) -> Result<(), DeviceCheckError> {
+        let permit = Arc::clone(&self.access.reads)
+            .try_acquire_owned()
+            .map_err(|_| DeviceCheckError::Busy)?;
         let access = Arc::clone(&self.access);
         let digest = self.digest.clone();
-        tokio::task::spawn_blocking(move || {
+        let valid = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let Ok(registry) = read_registry(&access.path, access.owner) else {
                 return false;
@@ -140,36 +160,74 @@ impl DeviceLease {
                     .is_some_and(|grant| grant.issued_at <= now && now < grant.expires_at)
         })
         .await
-        .unwrap_or(false)
+        .unwrap_or(false);
+        valid.then_some(()).ok_or(DeviceCheckError::Invalid)
+    }
+
+    fn recheck(&self) -> DeviceCheck {
+        let lease = self.clone();
+        Box::pin(async move {
+            timeout(RECHECK_DEADLINE, async move {
+                loop {
+                    match lease.verify().await {
+                        Ok(()) => return true,
+                        Err(DeviceCheckError::Invalid) => return false,
+                        Err(DeviceCheckError::Busy) => sleep(RECHECK_BACKOFF).await,
+                    }
+                }
+            })
+            .await
+            .unwrap_or(false)
+        })
     }
 
     pub(super) fn guard_events(self, body: Body) -> Body {
-        let revoked = Box::pin(async move {
-            loop {
-                if !self.valid().await {
-                    return;
-                }
-                tokio::time::sleep(REVOCATION_INTERVAL).await;
-            }
-        });
         Body::from_stream(RevocableEvents {
             body: body.into_data_stream(),
-            revoked,
+            check: Some(self.recheck()),
+            interval: Box::pin(sleep(REVOCATION_INTERVAL)),
+            lease: self,
+            closed: false,
         })
     }
 }
 
 struct RevocableEvents {
     body: BodyDataStream,
-    revoked: Pin<Box<dyn Future<Output = ()> + Send>>,
+    check: Option<DeviceCheck>,
+    interval: Pin<Box<Sleep>>,
+    lease: DeviceLease,
+    closed: bool,
 }
 
 impl Stream for RevocableEvents {
     type Item = Result<Bytes, axum::Error>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.revoked.as_mut().poll(context).is_ready() {
+        if self.closed {
             return Poll::Ready(None);
+        }
+        if self.check.is_none() && self.interval.as_mut().poll(context).is_ready() {
+            self.check = Some(self.lease.recheck());
+        }
+        if let Some(check) = &mut self.check {
+            match check.as_mut().poll(context) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(false) => {
+                    self.closed = true;
+                    self.check = None;
+                    return Poll::Ready(None);
+                }
+
+                Poll::Ready(true) => {
+                    self.check = None;
+                    self.interval
+                        .as_mut()
+                        .reset(tokio::time::Instant::now() + REVOCATION_INTERVAL);
+                    // Register the timer even if the inner stream is idle.
+                    let _ = self.interval.as_mut().poll(context);
+                }
+            }
         }
         Pin::new(&mut self.body).poll_next(context)
     }
@@ -204,6 +262,8 @@ pub(super) fn allows(method: &Method, route: &str) -> bool {
 struct FileTrust {
     service_uid: u32,
     agent_uid: u32,
+    #[cfg(test)]
+    fixture_boundary: Option<(u64, u64)>,
 }
 
 impl FileTrust {
@@ -228,6 +288,8 @@ impl FileTrust {
         Ok(Self {
             service_uid,
             agent_uid: policy.agent_uid,
+            #[cfg(test)]
+            fixture_boundary: None,
         })
     }
 
@@ -238,6 +300,10 @@ impl FileTrust {
 
     fn trusted_owner(self, uid: u32) -> bool {
         uid != self.agent_uid && (uid == 0 || uid == self.service_uid)
+    }
+
+    fn trusted_policy_file(self, uid: u32, mode: u32, len: u64) -> bool {
+        self.trusted_owner(uid) && mode & 0o177 == 0 && len <= MAX_POLICY_BYTES
     }
 
     fn read_private(self, path: &Path) -> io::Result<Vec<u8>> {
@@ -259,6 +325,12 @@ impl FileTrust {
                     "Device access requires protected ancestor directories",
                 ));
             }
+            // Positive unit fixtures can live on ordinary developer filesystems.
+            // The protected Linux end-to-end test exercises traversal to root.
+            #[cfg(test)]
+            if self.fixture_boundary == Some((metadata.dev(), metadata.ino())) {
+                break;
+            }
         }
         let mut options = OpenOptions::new();
         options.read(true);
@@ -270,9 +342,7 @@ impl FileTrust {
         let file = options.open(path)?;
         let metadata = file.metadata()?;
         if !metadata.is_file()
-            || !self.trusted_owner(metadata.uid())
-            || metadata.mode() & 0o177 != 0
-            || metadata.len() > MAX_POLICY_BYTES
+            || !self.trusted_policy_file(metadata.uid(), metadata.mode(), metadata.len())
         {
             return Err(invalid(
                 "Device access policy must be a bounded owner-only file",
