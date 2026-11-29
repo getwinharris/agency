@@ -103,13 +103,13 @@ jobs:
           for host in bapx.in www.bapx.in; do
             curl --fail --silent --show-error -H "Host: $host" http://127.0.0.1:8080/ \
               --output "$RUNNER_TEMP/$host-home.html"
-            for marker in '<h1 id="headline"' 'id="how-it-works"' 'id="workflow"' 'data-landing-tour' 'data-tour-send' 'data-tour-target' 'data-tour-agent' 'id="agent-access"' 'id="faq"'; do
+            for marker in '<h1 id="headline"' 'id="how-it-works"' 'id="workflow"' 'data-workspace-fixture' 'sandbox="allow-scripts"' '/brand/guided-workspace/workspace-preview.html?review=play-tour-v23' 'id="agent-access"' 'id="faq"'; do
               grep -Fq "$marker" "$RUNNER_TEMP/$host-home.html" || {
                 printf 'Expected landing markup %s is missing for %s.\n' "$marker" "$host" >&2
                 exit 1
               }
             done
-            if grep -Eq '127\.0\.0\.1:18819|data-workspace-fixture' "$RUNNER_TEMP/$host-home.html"; then
+            if grep -Eq '127\.0\.0\.1:18819|data-landing-tour' "$RUNNER_TEMP/$host-home.html"; then
               echo "The production homepage references a local demo fixture." >&2
               exit 1
             fi
@@ -124,6 +124,14 @@ jobs:
             grep -Fq 'Solo, local only' "$RUNNER_TEMP/$host-pricing.html"
             grep -Fq '₹500/month' "$RUNNER_TEMP/$host-pricing.html"
           done
+          curl --fail --silent --show-error -D "$RUNNER_TEMP/guided-headers" -H 'Host: bapx.in' \
+            http://127.0.0.1:8080/brand/guided-workspace/workspace-preview.html -o "$RUNNER_TEMP/guided.html"
+          grep -Fi "sandbox allow-scripts; connect-src 'none'" "$RUNNER_TEMP/guided-headers"
+          grep -Fi "x-frame-options: SAMEORIGIN" "$RUNNER_TEMP/guided-headers"
+          grep -F './ephemeral-storage.js' "$RUNNER_TEMP/guided.html"
+          curl --fail --silent --show-error -D "$RUNNER_TEMP/guided-assets" -H 'Host: bapx.in' -H 'Origin: null' \
+            http://127.0.0.1:8080/brand/guided-workspace/assets/workspace-preview-hJ6_6Z1A.js -o /dev/null
+          grep -Fi 'access-control-allow-origin: *' "$RUNNER_TEMP/guided-assets"
           for icon in codex claude-code cursor hermes opencode pi; do
             curl --fail --silent --show-error -H 'Host: bapx.in' \
               "http://127.0.0.1:8080/brand/agents/$icon.svg" --output "$RUNNER_TEMP/$icon.svg"
@@ -191,6 +199,26 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 14
+  sample:
+    needs: web
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && needs.web.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+      - name: Build and verify the isolated customer sample
+        shell: bash
+        run: |
+          docker build --file deploy/dynamic-pilot/Dockerfile --tag agency-app-sample:check \
+            --build-arg "SOURCE_SHA=$GITHUB_SHA" .
+          bash deploy/app-sample/test.sh agency-app-sample:check "$GITHUB_SHA"
   deploy:
     needs: web
     if: github.repository == 'getwinharris/agency' && github.event_name == 'push' && github.ref == 'refs/heads/main'

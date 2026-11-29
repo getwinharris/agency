@@ -33,7 +33,9 @@ Customers can sign in with an email and a 15–128 character password and submit
 forms. A password signup starts with an unverified address. The owner can assign
 enquiries to themselves and can grant staff access after the customer's address
 is proved. Staff can work the app's enquiries. Only the owner can change roles
-and see signup and sign-in activity. App sessions use host-only cookies and carry
+and see signup and sign-in activity. In **Admin → Accounts**, the owner can filter
+the account list by app role and email verification without affecting the inbox.
+App sessions use host-only cookies and carry
 no bapX Team privileges. [Password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
 When email delivery is configured, password users can verify their address from

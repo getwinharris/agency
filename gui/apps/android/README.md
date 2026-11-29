@@ -42,7 +42,22 @@ relaunch. It does not publish an APK or verify a hosted workspace.
 
 ## Verify on a device
 
-Install the signed file with `adb install -r` on a test device. Open bapX Agents,
-sign in to the workspace, and check that the same account remains connected
-after closing and reopening the app. With the desktop off, reopen an existing
-thread, check its status, and start a short new task on the hosted agent.
+Before publishing, use an owner-signed staging candidate and the real staging
+account and workspace services. The emulator fixture is not a release gate
+substitute. Record the APK source revision, signer fingerprint, staging backend
+revision, device, browser, and outcome without including account credentials.
+
+1. Install with `adb install -r` on a test device. Open bapX Agents and confirm
+   the approved workspace opens in the intended HTTPS browser session.
+2. With the desktop off, sign in as a staging member with an active bapX Cloud
+   entitlement for the selected workspace. Reopen an existing thread and run
+   a short hosted task to completion. Verify the same identity cannot switch
+   to a Free or unauthorized workspace.
+3. Downgrade or revoke that fixture's entitlement. Without signing out or
+   clearing browser state, close and relaunch the app. Verify that both the
+   workspace UI and its underlying authenticated operation API deny cloud
+   execution, while sign-in, recovery, and upgrade remain reachable.
+
+Access is enforced by the workspace service, not by the launcher or a retained
+cookie. Free stays desktop-local; do not distribute an APK for Free. Keep the
+release gate linked to [the entitlement acceptance in #50](https://github.com/getwinharris/agency/issues/50).

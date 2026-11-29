@@ -1,0 +1,1 @@
+var e=`bb:browser-view-bounds-sync`;function t(){window.dispatchEvent(new Event(e))}export{t as n,e as t};
