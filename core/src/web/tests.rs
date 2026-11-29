@@ -47,6 +47,21 @@ fn first_party_brand_assets() {
     assert_eq!(static_path("unknown.bapx.in", font), None);
 }
 
+#[test]
+fn guided_workspace_assets_use_only_the_landing_hosts() {
+    let demo = "/brand/guided-workspace/workspace-preview.html";
+    for host in [APEX, "www.bapx.in"] {
+        assert_eq!(static_path(host, demo), Some(demo[1..].into()));
+    }
+    for host in ["docs.bapx.in", MEDIAHUB, admin::HOST, APP] {
+        assert_eq!(static_path(host, demo), None);
+    }
+    assert_eq!(
+        static_path(APEX, "/brand/guided-workspace/../auth/index.js"),
+        None
+    );
+}
+
 #[tokio::test]
 async fn account_pages_and_apis_use_only_the_canonical_origin() {
     let operator_password = "disposable-operator-password-long-enough";
