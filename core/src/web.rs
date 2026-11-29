@@ -28,9 +28,11 @@ use std::{
 
 const MEDIAHUB: &str = "mediahub.bapx.in";
 const APEX: &str = "bapx.in";
+const APP: &str = "app.bapx.in";
 const APEX_ORIGIN: &str = "https://bapx.in";
 const MEDIAHUB_ORIGIN: &str = "https://mediahub.bapx.in";
 const INQUIRY_PATH: &str = "/api/mediahub/inquiries";
+pub(crate) const OPERATOR_ID: &str = "00000000-0000-4000-8000-000000000000";
 const MAX_INQUIRY_BYTES: usize = 16 * 1024;
 const MAX_STATIC_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -163,7 +165,7 @@ fn host(headers: &HeaderMap) -> Option<String> {
 }
 
 fn public_host(host: &str) -> bool {
-    matches!(host, APEX | "www.bapx.in" | MEDIAHUB | "docs.bapx.in")
+    matches!(host, APEX | "www.bapx.in" | APP | MEDIAHUB | "docs.bapx.in")
 }
 
 async fn health(headers: HeaderMap) -> Response {
@@ -188,7 +190,7 @@ async fn health(headers: HeaderMap) -> Response {
 async fn favicon(headers: HeaderMap) -> Response {
     if host(&headers)
         .as_deref()
-        .is_some_and(|name| public_host(name) || name == admin::HOST)
+        .is_some_and(|name| (name != APP && public_host(name)) || name == admin::HOST)
     {
         Redirect::permanent("/brand/favicon.svg").into_response()
     } else {
@@ -257,6 +259,9 @@ fn static_path(name: &str, path: &str) -> Option<PathBuf> {
             _ => None,
         };
     }
+    if relative.starts_with("brand/guided-workspace/") {
+        return matches!(name, APEX | "www.bapx.in").then(|| relative.into());
+    }
     if relative == "site.css" || relative.starts_with("brand/") {
         return Some(relative.into());
     }
@@ -269,6 +274,8 @@ fn static_path(name: &str, path: &str) -> Option<PathBuf> {
         }
         ("bapx.in" | "www.bapx.in", "" | "index.html") => Some("index.html".into()),
         ("bapx.in" | "www.bapx.in", "privacy") => Some("privacy/index.html".into()),
+        (APEX | "www.bapx.in", "download") => Some("download/index.html".into()),
+        (APEX | "www.bapx.in", "pricing") => Some("pricing/index.html".into()),
         (MEDIAHUB, "") => Some("mediahub/index.html".into()),
         (MEDIAHUB, path) if path.starts_with("mediahub/") => Some(path.into()),
         (MEDIAHUB, path) if path.starts_with("clients/") => {
@@ -306,6 +313,24 @@ async fn static_page(
     let page = uri.path().trim_end_matches('/');
     let account_page = matches!(page, "/sign-in" | "/signup" | "/account");
     let apex = name.as_deref() == Some(APEX);
+    if name.as_deref() == Some(APP) {
+        let target = match page {
+            "" => "/account",
+            page if account_page => page,
+            _ => return StatusCode::NOT_FOUND.into_response(),
+        };
+        if site.accounts.is_none() || !matches!(method, Method::GET | Method::HEAD) {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        return (
+            [
+                (header::CACHE_CONTROL, "no-store"),
+                (header::REFERRER_POLICY, "no-referrer"),
+            ],
+            Redirect::temporary(&format!("{APEX_ORIGIN}{target}/")),
+        )
+            .into_response();
+    }
     if account_page
         && site.accounts.is_some()
         && !apex
@@ -337,6 +362,8 @@ async fn static_page(
     };
     let head = method == Method::HEAD;
     let is_mediahub_home = path == Path::new("mediahub/index.html");
+    let guided_workspace = path.starts_with("brand/guided-workspace");
+    let guided_document = guided_workspace && content_type.starts_with("text/html");
     let Ok(Ok((size, body))) = tokio::task::spawn_blocking(move || {
         let file = site.root.join(path).canonicalize()?;
         if !file.starts_with(&site.root) || !file.is_file() {
@@ -375,6 +402,21 @@ async fn static_page(
         "public, max-age=3600"
     };
     let mut response = static_response(Body::from(body), size, content_type, cache);
+    if guided_workspace {
+        let headers = response.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
+        if guided_document {
+            headers.insert(header::X_FRAME_OPTIONS, "SAMEORIGIN".parse().unwrap());
+            headers.insert(
+                header::CONTENT_SECURITY_POLICY,
+                "frame-ancestors 'self'; sandbox allow-scripts; connect-src 'none'; form-action 'none'"
+                    .parse()
+                    .unwrap(),
+            );
+            headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
+            headers.insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+        }
+    }
     if protected_page {
         let headers = response.headers_mut();
         headers.insert(

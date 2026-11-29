@@ -16,6 +16,8 @@ const pages = {
   ...adminPages(),
   ...accountPages(),
 };
+const homepage = await readFile(resolve(packageRoot, "src/recovered-homepage.html"), "utf8");
+pages["index.html"] = homepage;
 await rm(output, { recursive: true, force: true });
 await cp(resolve(packageRoot, "public"), output, { recursive: true });
 const managementStyles = await readFile(resolve(output, "admin/index.css"), "utf8");

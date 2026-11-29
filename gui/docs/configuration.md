@@ -7,11 +7,11 @@ contains `url`, `token`, and `projectId`, with permissions `0600`. Configure it
 through `POST /api/v1/cloudroom`; remote core URLs require HTTPS. See
 [Cloudroom](cloudroom.md) for the pilot's setup, supported operations, and limits.
 
-Cloud Codex first reuses an existing local file-backed login when the VM has none. **Connect Codex** is the fallback; ongoing two-way token-file sync remains disabled. Use `room-cli cloud codex status --json`, `login --request-id ID`, or `cancel ID`; see [the login flow](cloudroom.md#connect-codex). No environment variable or API key is required.
+Cloud Codex first reuses an existing local file-backed login when the VM has none. **Connect Codex** is the fallback; ongoing two-way token-file sync remains disabled. Use `bapx-cli cloud codex status --json`, `login --request-id ID`, or `cancel ID`; see [the login flow](cloudroom.md#connect-codex). No environment variable or API key is required.
 
 ## Cloudroom CLI
 
-Use `room-cli`, not official BB's `bb`. Standalone `room-cli` defaults to `http://127.0.0.1:39886` and daemon port `39887`. `room-cli status --json` reports the selected server and profile. The same backend controls Local and Cloud threads.
+Use `bapx-cli` for bapX Agents. Existing scripts can still call `room-cli`. Standalone `bapx-cli` defaults to `http://127.0.0.1:39886` and daemon port `39887`. `bapx-cli status --json` reports the selected server and profile. The same backend controls Local and Cloud threads.
 
 Cloudroom supplies these automatically to Local agent shells and thread-scoped terminals:
 
@@ -37,6 +37,24 @@ Set `FORCE_COLOR=1` to request color or `NO_COLOR=1` to disable it; `NO_COLOR`
 takes precedence. In-place progress updates require a stdout TTY.
 
 The data folder holds saved settings: `config.json` (non-secret settings, and the server a joined machine uses), `env.json` (provider credentials and environment), and `client.json` (SSH targets for opening a remote machine's files in local editors). The launcher applies them at startup. Edit them by hand; there is no command for them.
+
+## Library on this computer
+
+In an Agents desktop build that includes **Library**, choose it in the sidebar
+and select a project with a folder on this computer. Search by filename or path. The list follows the existing
+project file browser's exclusions, including Git ignore rules. Select a file
+to see its preview when supported, download the original, or open it in the
+configured local editor when that action is available. Markdown uses the
+existing rendered preview and source view; images referenced inside the project
+can render without publishing the file.
+
+Choose **Session files** and select a session to preview or download files
+stored for that session on this computer. Search the selected session by
+filename or path. The selector shows sessions for the chosen project only.
+HTML files in Session files open as source; download the original to use it
+elsewhere. If a session changes storage location, refresh its file list. A file's presence records where it was stored, not who
+created it. Library does not index cloud sessions, publish files to the web, or
+enable hosted Library access.
 
 ## Repository worktree hooks
 
@@ -150,12 +168,12 @@ Closing a laptop lid or choosing Sleep manually still sleeps the Mac. Configure 
 terminal with:
 
 ```sh
-room-cli keep-awake status [--json]
-room-cli keep-awake level <off|working|always> [--json]
-room-cli keep-awake enable [--json]    # same as: level always
-room-cli keep-awake disable [--json]   # same as: level off
-room-cli keep-awake hosts all
-room-cli keep-awake hosts <host-id>...
+bapx-cli keep-awake status [--json]
+bapx-cli keep-awake level <off|working|always> [--json]
+bapx-cli keep-awake enable [--json]    # same as: level always
+bapx-cli keep-awake disable [--json]   # same as: level off
+bapx-cli keep-awake hosts all
+bapx-cli keep-awake hosts <host-id>...
 ```
 
 The **Remove AI co-authors** toggle in Settings → Defaults defaults to on. Cloudroom
@@ -170,14 +188,14 @@ real repositories: the session's own (any worktree or submodule), `/repos/<name>
 and `/code/<name>` in a Personal thread. Test fixture repos in `/tmp` or nested in
 a project keep their trailers. Local still touches every repository, and Cloud
 OpenClaw sessions always strip, even with the setting off. Use
-`room-cli settings general stripAiCoAuthorsEnabled <true|false>`. Start a new
+`bapx-cli settings general stripAiCoAuthorsEnabled <true|false>`. Start a new
 session after changing it. Cloud threads need a core with `strip_ai_co_authors`
 support.
 
 The **Command Guard** toggle in Settings → Agents → Command Guard defaults to on. It blocks a
 small set of catastrophic shell-command patterns in new Local Codex/Pi/Claude
 Code sessions and Cloud Codex/Pi sessions. Use
-`room-cli settings general commandGuardEnabled <true|false>` or the existing
+`bapx-cli settings general commandGuardEnabled <true|false>` or the existing
 `system.updateGeneralSettings` API. Start a new session after changing it.
 Personal guards and running commands are unchanged. Cloud starts require a core
 with `command_guard` support when enabled. This is accident prevention, not a
@@ -201,7 +219,7 @@ queued message waits and then runs when the agent stops. A steer message goes
 to the agent during the current run. The picker defaults to "Queue": Enter
 queues and Command+Enter steers. "Steer" swaps them. Ctrl+Enter is the same
 modifier shortcut on Windows and Linux. Existing saved preferences are preserved.
-Set it with `room-cli settings general steerActiveThreadOnEnter <true|false>`,
+Set it with `bapx-cli settings general steerActiveThreadOnEnter <true|false>`,
 where `true` is "Steer".
 
 The "Streamer mode" toggle in Settings → General hides every `customModels`
@@ -639,6 +657,12 @@ For callable MCP tools, register the tool server separately through the native
 client's MCP commands. Codex, OpenCode, and Hermes each provide `mcp add` and
 `mcp list` for managing their own server connections.
 
+#### Ego browser in Agency
+
+For real-browser work, use the bundled `ego-browser` skill and the @ego
+integration on an authorized host. The skill guides browser usage and
+verification. Confirm availability with `ego-browser --help` on that host.
+
 ## Multi-machine
 
 Settings → Machines offers Manual machine setup (the built-in `manual` provider)
@@ -789,7 +813,7 @@ Settings → Thread purpose turns it off (`threadPurpose.enabled`, on by default
 Its Show in sidebar switch (`threadPurpose.showInSidebar`, on by default) hides only the card on sidebar threads.
 The default model is Haiku 5.5 on Claude Code, falling back to GPT-6 Luna on Codex. Codex-only users get GPT-6 Luna.
 With neither signed in on this Mac, no purposes are written.
-`room-cli thread show` prints it.
+`bapx-cli thread show` prints it.
 
 ### Wrong-project hint
 
@@ -902,9 +926,9 @@ and holds the tunnel in its background service: it proxies relayed requests to
 the server's own loopback and reconnects with capped backoff. There is no
 foreground client and no pairing step.
 
-- `room-cli connect phone` prints the phone setup link, cloudroom.dev/m.
-  `room-cli connect sign-out-phones` ends every phone session.
-- `room-cli connect expose <port>` run from a thread shares that thread
+- `bapx-cli connect phone` prints the phone setup link, cloudroom.dev/m.
+  `bapx-cli connect sign-out-phones` ends every phone session.
+- `bapx-cli connect expose <port>` run from a thread shares that thread
   environment's enrolled host. Server-host URLs are
   `https://<id>--<port>.cloudroom.run`; remote hosts use
   `https://<machine-id>--<port>.cloudroom.run` and proxy directly through the
@@ -920,8 +944,8 @@ foreground client and no pairing step.
   `x-bb-connect-machine`. The relay forwards their `/internal` and `/api/v1`
   calls as a machine and refuses host-management changes. Removing the machine
   revokes the credential.
-- Disabling the plugin (`room-cli plugin disable connect`) cuts off all remote
-  access; `room-cli plugin enable connect` restores it.
+- Disabling the plugin (`bapx-cli plugin disable connect`) cuts off all remote
+  access; `bapx-cli plugin enable connect` restores it.
 
 ## Message editing
 
@@ -1449,7 +1473,7 @@ while no builds are running. See [build performance](build-performance.md) for
 its identity, portability, and verification contract.
 
 Usage telemetry can be disabled in Settings → General → Privacy & diagnostics → Share usage data and setup errors,
-or with `room-cli settings general telemetryEnabled false`. The saved server-wide preference
+or with `bapx-cli settings general telemetryEnabled false`. The saved server-wide preference
 takes effect immediately and persists across restarts. SDK callers can use
 `system.updateGeneralSettings` with `telemetryEnabled`. `CLOUDROOM_TELEMETRY=false`,
 `BB_TELEMETRY=false`, or `DO_NOT_TRACK=1` always disables telemetry, even when the saved

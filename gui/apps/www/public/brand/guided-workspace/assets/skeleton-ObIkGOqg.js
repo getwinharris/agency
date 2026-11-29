@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-QTnfLwEv.js";import{t}from"./jsx-runtime-D53Pd0I-.js";import{h as n}from"./portal-scope--qdEC64n.js";var r=e(t(),1);function i({className:e,...t}){return(0,r.jsx)(`div`,{className:n(`animate-pulse rounded-md bg-surface-selected`,e),...t})}export{i as t};
