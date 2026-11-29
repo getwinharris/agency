@@ -2,9 +2,40 @@
 
 See the [bapX Agents desktop package source](../apps/desktop/package.json) for the current product version. The first-party landing page, Docs, MediaHub, and Admin ship together in one Rust Core image identified by its full Git SHA. The [Docs health endpoint](https://docs.bapx.in/healthz) reports the revision currently serving requests.
 
+## Free local use and paid cloud
+
+**Free (₹0) is for one person working on their own computer.** Run the
+supported desktop app and local agents on your own compute and keep project
+files on your own device. Free does not include bapX cloud access, any hosted
+storage quota, team collaboration, cloud agent runs, cloud automations, or the
+Android APK. bapX does not charge for this plan; third-party model or agent
+providers may charge separately.
+
+Free is a way to try the workspace before choosing cloud. A paid plan is
+required for bapX-managed hosting of websites and business apps such as a CRM,
+and for remote agent sessions and automations that run on bapX cloud. This is
+the plan boundary, not a statement that those paid capabilities or the Android
+APK are available now. See [Pending](#pending) for release status.
+
 ## Verified web deployments
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
+
+### 29 November 2026, 01:57 IST
+
+Restored the original [guided workspace demo](https://bapx.in/#enterprise-workspace).
+Browser verification on both public homepage hostnames at desktop and mobile
+widths covered Interact with UI, Play, Send, the sample reply and Goal, the
+switch to Cloud, and the agent and model selectors. All six first-party hosts
+served the same revision. The App hostname routes to the shared bapX account
+window; this does not verify signed-in hosted workspace access. No new desktop
+or Android installer was published with this web release.
+[PR #134](https://github.com/getwinharris/agency/pull/134)
+
+- Desktop source version `0.1.0`
+- Served SHA `b6241b077c0a9e9655a90fadc72cf55156747f27`
+- Image `sha256:0b929e23e1bf821bfde6002d5650689f4cb9911a6f8a20ec7a6dce7efc52dfca`
+- [Exact-main workflow and image manifest](https://github.com/getwinharris/agency/actions/runs/46185325438), attempt 1 · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/46185325438/job/141107407049)
 
 ### 27 November 2026, 19:59 IST
 
@@ -163,7 +194,6 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 - **Ego browser skill.** The app skill catalog prefers the @ego integration for browser work. Packaged availability awaits platform release checks.
 - **bapX CLI.** The primary command is `bapx-cli`, with `room-cli` compatibility. The checkout CLI includes `repo skills list`, `read`, and `edit`. Packaged availability awaits platform release checks. [CLI branding #43](https://github.com/getwinharris/agency/issues/43)
-- **App account entry.** The App hostname will open the shared bapX account window. Availability awaits exact-SHA HTTPS and browser verification. [App rollout #44](https://github.com/getwinharris/agency/issues/44)
 - **Managed workspace access.** The shared bapX account is the entry point for the planned hosted workflow. Authorized workspace grants, automatic desktop enrollment, and running and reconnecting to a real task still require production verification. [Workspace access #46](https://github.com/getwinharris/agency/issues/46) · [Hosted pairing #85](https://github.com/getwinharris/agency/issues/85)
 - **Desktop downloads and updates.** Apple Silicon, Windows x64, and Linux x64 have source packaging instructions and native CI build artifacts. Public downloads await platform release verification, signing where applicable, and publication in Agency Releases. [Package verification PR #64](https://github.com/getwinharris/agency/pull/64) · [Agency Releases](https://github.com/getwinharris/agency/releases)
 - **Apple Silicon beta.** The first planned beta uses package version `0.1.0` and the `v0.1.0` prerelease tag. The [release candidate procedure](../apps/desktop/README.md#build-an-apple-silicon-release-candidate) covers signed artifacts. Public Mac availability awaits signing, notarization, signup, installation, and real local integration tests. [Mac acceptance #60](https://github.com/getwinharris/agency/issues/60) · [Gatekeeper #88](https://github.com/getwinharris/agency/issues/88)

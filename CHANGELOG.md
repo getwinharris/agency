@@ -4,6 +4,9 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Document Free as no-charge, solo, and local-only, with no bapX cloud storage, cloud execution, or Android APK. Keep bapX-managed hosting, cloud sessions, and cloud automation on paid plans; see the release notes for current availability.
+- Record the verified restoration of the original guided workspace demo in the web release timeline (#134).
+
 - Show the existing Loops panel as Automations in the workspace sidebar, preserving saved loops and run history.
 - Add a Library workspace for searching, previewing, and downloading project files on the connected computer.
 
