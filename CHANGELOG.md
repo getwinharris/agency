@@ -38,6 +38,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Start new Cloudroom threads from the selected Git branch and preserve existing workspace edits if a checkout cannot proceed.
 - Keep app Admin enquiries and account controls readable on narrow screens.
 - Add an operator-run static publishing pilot for sandbox builds on sandbox-check.app.bapx.in.
+- Add an operator-only command to inspect the selected snapshot for an approved hosted site.
 - Add an opt-in app starter with site-scoped sign-in, verified signup activity, forms, and an enquiries dashboard backed by persistent project data.
 - Give the app admin starter a provider-free email and password flow with salted password hashes, app-local owner provisioning, and optional verified email and Google sign-in.
 - Restore the original bapX wordmark and favicon formats across all first-party websites.
