@@ -10,6 +10,7 @@ suffix=${scratch##*.}
 project="bapx-sample-test-${suffix,,}"
 ingress="${project}_ingress"
 export BAPX_SAMPLE_OWNER_FILE="$scratch/owner-password"
+compose_started=0
 
 compose() {
     docker compose --project-name "$project" -f "$scratch/bundle/compose.yml" "$@"
@@ -17,14 +18,20 @@ compose() {
 
 cleanup() {
     local result=$?
-    if (( result != 0 )); then compose logs --no-color >&2 || true; fi
-    compose down --volumes >/dev/null 2>&1 || true
+    if (( compose_started )); then
+        if (( result != 0 )); then compose logs --no-color >&2 || true; fi
+        if ! compose down --volumes >/dev/null; then
+            echo "Could not remove disposable Compose resources for $project." >&2
+            if (( result == 0 )); then result=1; fi
+        fi
+    fi
     rm -f -- "$scratch/owner-password" "$scratch/proof.json"
     if [[ -d $scratch/bundle ]]; then
         rm -f -- "$scratch/bundle/"{compose.yml,nginx.conf}
         rmdir "$scratch/bundle"
     fi
     rmdir "$scratch"
+    exit "$result"
 }
 trap cleanup EXIT
 
@@ -38,6 +45,7 @@ install -m 0444 -- "$here/nginx.conf" "$scratch/bundle/nginx.conf"
 test "$(stat -c %a "$scratch/bundle/nginx.conf")" = 444
 
 compose pull edge
+compose_started=1 # A failed up can still leave partial resources to remove.
 compose up -d --pull never
 docker inspect "$(compose ps -q app)" | jq -e --arg network "${project}_private" '
     .[0] | (.NetworkSettings.Networks | keys == [$network]) and
