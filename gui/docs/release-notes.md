@@ -9,7 +9,9 @@ supported desktop app and local agents on your own compute and keep project
 files on your own device. Free does not include bapX cloud access, any hosted
 storage quota, team collaboration, cloud agent runs, cloud automations, or the
 Android APK. bapX does not charge for this plan; third-party model or agent
-providers may charge separately.
+providers may charge separately. Inherited Cloudroom documentation may describe
+Cloud Credits or GPU rentals. Those are Cloudroom service terms, not an
+entitlement to bapX-managed compute on Free.
 
 Free is a way to try the workspace before choosing Cloud. **One bapX Cloud
 subscription includes website and app hosting.** There is no separate hosting
