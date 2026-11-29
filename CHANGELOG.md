@@ -19,6 +19,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Add Download and INR Pricing pages for bapX Agents, with solo local use free and bapX cloud starting at 5 GB.
 
+- Verify HTTPS and data persistence through container replacement and rollback for the customer app starter in isolated CI. Remove disposable test data and credentials when the run ends.
 - Add the App hostname to the shared Rust web release and route it to the bapX account window.
 - Add one bapX sign-in and invitation signup on the main site, with an in-window Admin menu for operators.
 - Revoke the previous hosted device credential when switching bapX Agents accounts.
@@ -38,6 +39,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Start new Cloudroom threads from the selected Git branch and preserve existing workspace edits if a checkout cannot proceed.
 - Keep app Admin enquiries and account controls readable on narrow screens.
 - Add an operator-run static publishing pilot for sandbox builds on sandbox-check.app.bapx.in.
+- Add an operator-only command to inspect the selected snapshot for an approved hosted site.
 - Add an opt-in app starter with site-scoped sign-in, verified signup activity, forms, and an enquiries dashboard backed by persistent project data.
 - Give the app admin starter a provider-free email and password flow with salted password hashes, app-local owner provisioning, and optional verified email and Google sign-in.
 - Restore the original bapX wordmark and favicon formats across all first-party websites.
@@ -59,6 +61,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Add an interactive walkthrough of local and remote Core sessions.
 - Rebuild MediaHub and its seven case studies with a persistent Rust brief endpoint.
 - Add an authenticated MediaHub inquiry inbox and homepage editor at Admin.
+- Show registered member and pending invitation counts to signed-in bapX operators.
 - Use the bapX violet accent for primary buttons and keyboard navigation on the Agents, Docs, and Privacy pages.
 - Rebrand the macOS and Windows desktop package sources as bapX Agents v0.1.0 with an Agency update channel.
 - Build and verify versioned Apple Silicon release candidates before public distribution.
