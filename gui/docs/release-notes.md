@@ -11,11 +11,15 @@ storage quota, team collaboration, cloud agent runs, cloud automations, or the
 Android APK. bapX does not charge for this plan; third-party model or agent
 providers may charge separately.
 
-Free is a way to try the workspace before choosing cloud. A paid plan is
-required for bapX-managed hosting of websites and business apps such as a CRM,
-and for remote agent sessions and automations that run on bapX cloud. This is
-the plan boundary, not a statement that those paid capabilities or the Android
-APK are available now. See [Pending](#pending) for release status.
+Free is a way to try the workspace before choosing Cloud. **One bapX Cloud
+subscription includes website and app hosting.** There is no separate hosting
+plan, subscription, or checkout. The intended workflow is to build an app in
+bapX or import it from GitHub, deploy it, and continue developing in the same
+cloud workspace. Cloud also covers remote agent sessions and automations that
+run on bapX infrastructure.
+
+This describes what the Cloud plan is intended to include, not what is
+available today. See [Pending](#pending) for release status.
 
 ## Verified web deployments
 
