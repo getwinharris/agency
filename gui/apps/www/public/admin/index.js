@@ -29,7 +29,7 @@ function notice(id, message, error = false) {
   element.classList.toggle("error", error);
 }
 
-async function request(path, data, scope = "admin") {
+async function request(path, data, scope = "admin", isCurrent = () => true) {
   const opts = { cache: "no-store", credentials: "same-origin", redirect: "error" };
   if (data !== undefined) {
     opts.method = "POST";
@@ -44,12 +44,14 @@ async function request(path, data, scope = "admin") {
   }
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && operator) {
-      showLogin("Your session expired. Sign in again.");
-    }
-    if (response.status === 403 && operator && unifiedAdmin && path !== "sign-out") {
-      clearWorkspace();
-      dispatchEvent(new Event("bapx:admin-access-denied"));
+    if (isCurrent()) {
+      if (response.status === 401 && operator) {
+        showLogin("Your session expired. Sign in again.");
+      }
+      if (response.status === 403 && operator && unifiedAdmin && path !== "sign-out") {
+        clearWorkspace();
+        dispatchEvent(new Event("bapx:admin-access-denied"));
+      }
     }
     const error = new Error(payload?.message || "Admin is temporarily unavailable.");
     error.status = response.status;
@@ -156,7 +158,7 @@ async function loadAccountOverview() {
   renderAccountOverview();
   notice("account-overview-notice", "Loading account counts…");
   try {
-    const result = await request("account-overview", undefined, "auth");
+    const result = await request("account-overview", undefined, "auth", current);
     if (!current()) return;
     if (![result?.registeredMembers, result?.pendingInvitations]
       .every((count) => Number.isSafeInteger(count) && count >= 0)) {
