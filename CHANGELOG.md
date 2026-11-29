@@ -4,8 +4,6 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
-- Show registered member and pending invitation counts to signed-in bapX operators.
-
 - Show the existing Loops panel as Automations in the workspace sidebar, preserving saved loops and run history.
 - Add a Library workspace for searching, previewing, and downloading project files on the connected computer.
 
@@ -56,6 +54,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Add an interactive walkthrough of local and remote Core sessions.
 - Rebuild MediaHub and its seven case studies with a persistent Rust brief endpoint.
 - Add an authenticated MediaHub inquiry inbox and homepage editor at Admin.
+- Show registered member and pending invitation counts to signed-in bapX operators.
 - Use the bapX violet accent for primary buttons and keyboard navigation on the Agents, Docs, and Privacy pages.
 - Rebrand the macOS and Windows desktop package sources as bapX Agents v0.1.0 with an Agency update channel.
 - Build and verify versioned Apple Silicon release candidates before public distribution.
