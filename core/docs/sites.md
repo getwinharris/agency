@@ -37,13 +37,15 @@ host-only session cookie.
 
 ## Inspect an approved release
 
-From the operator's release environment, run the Core command with the
-read-only publication store path and the same approved identifiers used to
-publish the site:
+Run the Core command with the read-only publication store path and the same
+approved identifiers used to publish the site. From a native Core build, run:
 
 ```sh
-bapx-core publish-site status RELEASE_ROOT SLUG ACCOUNT BUSINESS PROJECT
+cloudroom publish-site status RELEASE_ROOT SLUG ACCOUNT BUSINESS PROJECT
 ```
+
+Inside the first-party web image, the same command is also available as
+`bapx-core publish-site status`; use the image's read-only release-store mount.
 
 The command reports the selected immutable snapshot and its assigned HTTPS
 URL or that no snapshot is present. It rejects mismatched ownership and
