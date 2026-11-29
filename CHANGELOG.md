@@ -19,6 +19,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Add Download and INR Pricing pages for bapX Agents, with solo local use free and bapX cloud starting at 5 GB.
 
+- Verify HTTPS and data persistence through container replacement and rollback for the customer app starter in isolated CI. Remove disposable test data and credentials when the run ends.
 - Add the App hostname to the shared Rust web release and route it to the bapX account window.
 - Add one bapX sign-in and invitation signup on the main site, with an in-window Admin menu for operators.
 - Revoke the previous hosted device credential when switching bapX Agents accounts.
