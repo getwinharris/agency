@@ -85,11 +85,13 @@ flowchart TD
     desktop["Electron and bb-app local UI, server and host daemon"]
     coreApi["Private Core API · core/src/lib.rs and core/docs/setup.md"]
     workspaceGrant["Offline workspace policy check · core/src/workspace_access.rs"]
+    deviceAccess["Scoped managed device access · core/src/api/device_access.rs"]
     harnesses["Native agent harnesses · core/src/runtime/"]
     journal["Private sessions, history and agent account credentials"]
     skills["Agent Skills · skills/ and local .agents/skills/"]
     desktopCI --> package --> desktop
     desktop -->|"Private bearer-authenticated HTTP/SSE"| coreApi
+    deviceAccess -->|"Limit device operations and revoke event streams"| coreApi
     coreApi --> harnesses
     coreApi --> journal
     skills -->|"Native discovery"| harnesses
