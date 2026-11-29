@@ -103,13 +103,13 @@ jobs:
           for host in bapx.in www.bapx.in; do
             curl --fail --silent --show-error -H "Host: $host" http://127.0.0.1:8080/ \
               --output "$RUNNER_TEMP/$host-home.html"
-            for marker in '<h1 id="headline"' 'id="how-it-works"' 'id="workflow"' 'data-landing-tour' 'data-tour-send' 'data-tour-target' 'data-tour-agent' 'id="agent-access"' 'id="faq"'; do
+            for marker in '<h1 id="headline"' 'id="how-it-works"' 'id="workflow"' 'data-workspace-fixture' 'sandbox="allow-scripts"' '/brand/guided-workspace/workspace-preview.html?review=play-tour-v23' 'id="agent-access"' 'id="faq"'; do
               grep -Fq "$marker" "$RUNNER_TEMP/$host-home.html" || {
                 printf 'Expected landing markup %s is missing for %s.\n' "$marker" "$host" >&2
                 exit 1
               }
             done
-            if grep -Eq '127\.0\.0\.1:18819|data-workspace-fixture' "$RUNNER_TEMP/$host-home.html"; then
+            if grep -Eq '127\.0\.0\.1:18819|data-landing-tour' "$RUNNER_TEMP/$host-home.html"; then
               echo "The production homepage references a local demo fixture." >&2
               exit 1
             fi
@@ -124,6 +124,14 @@ jobs:
             grep -Fq 'Solo, local only' "$RUNNER_TEMP/$host-pricing.html"
             grep -Fq '₹500/month' "$RUNNER_TEMP/$host-pricing.html"
           done
+          curl --fail --silent --show-error -D "$RUNNER_TEMP/guided-headers" -H 'Host: bapx.in' \
+            http://127.0.0.1:8080/brand/guided-workspace/workspace-preview.html -o "$RUNNER_TEMP/guided.html"
+          grep -Fi "sandbox allow-scripts; connect-src 'none'" "$RUNNER_TEMP/guided-headers"
+          grep -Fi "x-frame-options: SAMEORIGIN" "$RUNNER_TEMP/guided-headers"
+          grep -F './ephemeral-storage.js' "$RUNNER_TEMP/guided.html"
+          curl --fail --silent --show-error -D "$RUNNER_TEMP/guided-assets" -H 'Host: bapx.in' -H 'Origin: null' \
+            http://127.0.0.1:8080/brand/guided-workspace/assets/workspace-preview-hJ6_6Z1A.js -o /dev/null
+          grep -Fi 'access-control-allow-origin: *' "$RUNNER_TEMP/guided-assets"
           for icon in codex claude-code cursor hermes opencode pi; do
             curl --fail --silent --show-error -H 'Host: bapx.in' \
               "http://127.0.0.1:8080/brand/agents/$icon.svg" --output "$RUNNER_TEMP/$icon.svg"

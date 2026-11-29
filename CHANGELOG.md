@@ -4,8 +4,12 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Document Free as no-charge, solo, and local-only, with no bapX-managed cloud storage or execution, and no Android APK. Upstream Cloudroom service terms are not bapX plan entitlements. Clarify that one bapX Cloud subscription includes app and website hosting, cloud development, remote sessions, and cloud automation. There is no separate hosting subscription; see the release notes for current availability.
+- Record the verified restoration of the original guided workspace demo in the web release timeline (#134).
+
 - Show the existing Loops panel as Automations in the workspace sidebar, preserving saved loops and run history.
 - Add a Library workspace for searching, previewing, and downloading project files on the connected computer.
+- Browse files stored by a selected local session from the Library workspace.
 
 - Prefer the bundled `ego-browser` skill for browser work in bapX Agents.
 - List, read, and explicitly edit tracked Agency skills from the checkout CLI.
@@ -44,6 +48,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Show where to configure a private Core's agent environment from Machine environment settings.
 - Add an opt-in business sandbox pilot with account and project grants, read-only Linux images, and project-scoped writable volumes.
 - Stop active pilot sandbox jobs after access is revoked while retaining project files.
+- Resolve approved native workspaces from an operator-owned bapX member policy.
 - Install and verify the portable file-tree skill in Codex, OpenCode, and Hermes.
 - Gate automatic Hostinger releases on App and Core checks for the exact main revision, and verify HTTPS provenance and rollback by image digest.
 - Verify the landing heading landmark and exact release revision on both bapX landing hostnames.
