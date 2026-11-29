@@ -150,7 +150,7 @@ function dateTime(value) {
   return `<time datetime="${time.toISOString()}">${escapeHtml(dateFormat.format(time))}</time>`;
 }
 
-function adminHref(filters, extra = {}) {
+function adminQuery(filters, extra = {}) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries({
     q: filters.q,
@@ -161,6 +161,11 @@ function adminHref(filters, extra = {}) {
   })) {
     if (value) params.set(name, value);
   }
+  return params;
+}
+
+function adminHref(filters, extra = {}) {
+  const params = adminQuery(filters, extra);
   return params.size ? `/admin?${params}` : "/admin";
 }
 
@@ -280,17 +285,21 @@ function renderMetrics(metrics) {
   </section>`;
 }
 
-function renderUsers(users, session, { role = "", verification = "" } = {}) {
+function renderUsers(users, session, { role = "", verification = "" } = {}, inboxFilters, selected) {
+  const inboxSelection = { submission: selected?.id };
+  const inboxQuery = adminQuery(inboxFilters, inboxSelection);
+  const clearAccountFilters = adminHref(inboxFilters, inboxSelection);
   const matches = users.filter((user) =>
     (!role || user.role === role) &&
     (!verification || Boolean(user.verifiedAt) === (verification === "verified")));
   return `<section class="panel" aria-labelledby="accounts-title" id="accounts">
     <div class="panel-header"><h2 id="accounts-title">App accounts</h2></div>
     <form class="filters" method="get" action="/admin#accounts" aria-label="Filter app accounts">
+      ${Array.from(inboxQuery, ([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join("")}
       <div><label for="account-role">Role</label><select id="account-role" name="accountRole">${option("", "All roles", role)}${Object.entries(roles).map(([value, label]) => option(value, label, role)).join("")}</select></div>
       <div><label for="account-verification">Email verification</label><select id="account-verification" name="accountVerification">${option("", "Any status", verification)}${option("verified", "Verified", verification)}${option("unverified", "Unverified", verification)}</select></div>
       <button type="submit">Apply filters</button>
-      <a href="/admin#accounts">Clear account filters</a>
+      <a href="${escapeHtml(clearAccountFilters)}#accounts">Clear account filters</a>
     </form>
     ${matches.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="App accounts">
       <table class="record-table" role="table">
@@ -326,7 +335,7 @@ export function renderAdmin({ appName, session, forms, submissions, users, metri
         ${renderInbox(forms, submissions, assignees, filters, selected)}
         ${renderSubmission(selected, session, assignees)}
       </div>
-      ${isOwner ? `${renderMetrics(metrics)}${renderUsers(users, session, accountFilters)}` : ""}
+      ${isOwner ? `${renderMetrics(metrics)}${renderUsers(users, session, accountFilters, filters, selected)}` : ""}
     </main>`);
 }
 

@@ -191,6 +191,14 @@ test("sample app verifies signup methods, handles enquiries and preserves record
     email + Number(row[1]), google + Number(row[2]), returns + Number(row[3]),
   ], [0, 0, 0]);
   assert.deepEqual(totals, [2, 1, 1]);
+  const withInboxState = await owner.get(`/admin?form=enquiry&q=quote&status=new&submission=${firstEntry.id}&accountRole=staff&accountVerification=verified`);
+  const accountFilter = expectStatus(withInboxState, 200).body.match(/<form[^>]+aria-label="Filter app accounts"[\s\S]*?<\/form>/)?.[0];
+  assert.ok(accountFilter);
+  for (const [name, value] of Object.entries({ form: "enquiry", q: "quote", status: "new", submission: firstEntry.id })) {
+    assert.match(accountFilter, new RegExp(`type="hidden" name="${name}" value="${value}"`));
+  }
+  assert.match(accountFilter, new RegExp(`href="/admin\\?q=quote&amp;form=enquiry&amp;status=new&amp;submission=${firstEntry.id}#accounts"`));
+  assert.doesNotMatch(accountFilter, /type="hidden" name="account(?:Role|Verification)"/);
   assert.match(ownerPage, /#original-submission/);
   assert.match(ownerPage, /&lt;strong&gt;Disposable project quote&lt;\/strong&gt;/);
   const ownerCsrf = getInput(ownerPage, "_csrf");
