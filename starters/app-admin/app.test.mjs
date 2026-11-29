@@ -202,6 +202,12 @@ test("sample app verifies signup methods, handles enquiries and preserves record
   assert.match(staffPage, /Review the scope/);
   assert.match(staffPage, new RegExp(`value="${staffId}" selected`));
   assert.doesNotMatch(staffPage, /Original signup method/);
+  assert.doesNotMatch(expectStatus(await google.get("/admin?accountRole=staff"), 200).body, /Filter app accounts/);
+  const verifiedStaffPage = expectStatus(await owner.get("/admin?accountRole=staff&accountVerification=verified"), 200).body;
+  const accountsArea = verifiedStaffPage.split('id="accounts">')[1];
+  assert.ok(accountsArea.includes(googleCustomer));
+  assert.ok(!accountsArea.includes(ownerEmail));
+
   const staffCsrf = getInput(staffPage, "_csrf");
   expectStatus(await google.post(`/admin/roles/${staffId}`, { _csrf: staffCsrf, role: "customer" }), 403);
   const csv = expectStatus(await owner.get("/admin?export=csv&q=project+quote&status=in_progress"), 200);
@@ -346,6 +352,34 @@ test("password accounts work without providers and preserve app roles and enquir
   const adminPage = expectStatus(await owner.get(enquiryUrl), 200).body;
   assert.match(adminPage, /Unverified/);
   assert.doesNotMatch(adminPage, new RegExp(ownerAccount.passwordHash.key));
+
+  function accountSection(body) {
+    return body.match(/<section class="panel" aria-labelledby="accounts-title" id="accounts">[\s\S]*?<\/section>/)?.[0] ?? "";
+  }
+  for (const [query, hasOwner, hasCustomer] of [
+    ["", true, true],
+    ["?accountRole=owner", true, false],
+    ["?accountRole=customer", false, true],
+    ["?accountRole=staff", false, false],
+    ["?accountVerification=verified", false, false],
+    ["?accountVerification=unverified", true, true],
+    ["?accountRole=customer&accountVerification=unverified", false, true],
+    ["?accountRole=customer&accountVerification=verified", false, false],
+    ["?accountRole=unexpected", true, true],
+    ["?accountVerification=unexpected", true, true],
+  ]) {
+    const page = expectStatus(await owner.get(`/admin${query}`), 200);
+    const accounts = accountSection(page.body);
+    assert.ok(accounts.includes('aria-label="Filter app accounts"'), query);
+    assert.equal(accounts.includes(ownerEmail), hasOwner, query);
+    assert.equal(accounts.includes(emailCustomer), hasCustomer, query);
+    if (!hasOwner && !hasCustomer) assert.match(accounts, /No accounts match these filters/);
+    assert.match(page.body, /Account activity/);
+  }
+  const filtered = accountSection(expectStatus(await owner.get("/admin?accountRole=customer&accountVerification=unverified"), 200).body);
+  assert.match(filtered, /value="customer" selected/);
+  assert.match(filtered, /value="unverified" selected/);
+  expectStatus(await customer.get("/admin?accountRole=customer"), 403);
   const ownerCsrf = getInput(adminPage, "_csrf");
   expectStatus(await owner.post(`/admin/roles/${customerAccount.id}`, { _csrf: ownerCsrf, role: "staff" }), 403);
   expectStatus(await customer.post(`/admin/submissions/${enquiry.id}`, { _csrf: getInput(originalForm, "_csrf"),
