@@ -27,6 +27,22 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 30 November 2026, 12:49 IST
+
+The checkout CLI and CI now use the same public web release check. The release
+verified all six public hosts on the same revision. Independent desktop and
+mobile Chromium tests confirmed that the existing guided workspace demo still
+works and signed-out Admin remains protected. The landing page and pricing
+were not changed. No customer hosting, mailbox service, or public installer
+was enabled by this release.
+[PR #119](https://github.com/getwinharris/agency/pull/119) ·
+[Production verification](https://github.com/getwinharris/agency/pull/119#issuecomment-7271753116)
+
+- Desktop source version `0.1.0`
+- Served SHA `01a98d5c9223c9711660f307a3b563ef257769de`
+- Image `sha256:bfe22c64c3b012759f478bf25e4d07aebdc52a11e1c8796f42e0363e9fff79ed`
+- [Exact-main workflow and image manifest](https://github.com/getwinharris/agency/actions/runs/46371165203), attempt 1 · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/46371165203/job/141693192009)
+
 ### 29 November 2026, 01:57 IST
 
 Restored the original [guided workspace demo](https://bapx.in/#enterprise-workspace).
@@ -203,5 +219,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 - **Managed workspace access.** The shared bapX account is the entry point for the planned hosted workflow. Authorized workspace grants, automatic desktop enrollment, and running and reconnecting to a real task still require production verification. [Workspace access #46](https://github.com/getwinharris/agency/issues/46) · [Hosted pairing #85](https://github.com/getwinharris/agency/issues/85)
 - **Desktop downloads and updates.** Apple Silicon, Windows x64, and Linux x64 have source packaging instructions and native CI build artifacts. Public downloads await platform release verification, signing where applicable, and publication in Agency Releases. [Package verification PR #64](https://github.com/getwinharris/agency/pull/64) · [Agency Releases](https://github.com/getwinharris/agency/releases)
 - **Apple Silicon beta.** The first planned beta uses package version `0.1.0` and the `v0.1.0` prerelease tag. The [release candidate procedure](../apps/desktop/README.md#build-an-apple-silicon-release-candidate) covers signed artifacts. Public Mac availability awaits signing, notarization, signup, installation, and real local integration tests. [Mac acceptance #60](https://github.com/getwinharris/agency/issues/60) · [Gatekeeper #88](https://github.com/getwinharris/agency/issues/88)
-- **Android and hosted agent runtimes.** The Android workspace and emulator QA remain under review. Hosted agent runtimes await public release verification. [Android PR #65](https://github.com/getwinharris/agency/pull/65) · [Private Core setup](../../core/docs/setup.md)
-- **Customer app hosting.** The app starter and its email/password flow have merged source changes. Mobile Admin, the isolated TLS listener, and dynamic hosting remain in development or review. Public dynamic hosting, self-service publishing, and custom domains await production verification. [App starter PR #68](https://github.com/getwinharris/agency/pull/68) · [Email/password PR #74](https://github.com/getwinharris/agency/pull/74) · [Mobile Admin PR #71](https://github.com/getwinharris/agency/pull/71) · [TLS listener PR #72](https://github.com/getwinharris/agency/pull/72) · [Dynamic hosting PR #75](https://github.com/getwinharris/agency/pull/75)
+- **Android and hosted agent runtimes.** A private Android build passed the emulator sign-in handoff test. No public APK has shipped. A paid user's hosted-agent run and Free access denial still require end-to-end verification. [Android PR #65](https://github.com/getwinharris/agency/pull/65) · [Plan access #50](https://github.com/getwinharris/agency/issues/50)
+- **Self-serve signup.** Public portal signup still needs an invitation. Email verification codes and business workspace setup are pending. An account will not grant paid Cloud access on its own. [Account work #85](https://github.com/getwinharris/agency/issues/85) · [Business membership #47](https://github.com/getwinharris/agency/issues/47)
+- **Cloud billing and usage.** The advertised entry tier is 5 GB at ₹500/month. Billing, renewals, storage measurement and entitlement enforcement are not verified for self-service. Hosting is included in Cloud, not sold as a separate hosting subscription. [Billing and entitlements #50](https://github.com/getwinharris/agency/issues/50)
+- **Customer app and website hosting.** An operator can inspect an approved release snapshot; restart and rollback passed in isolated CI. These do not enable customer publishing. Building or importing from GitHub, deploying, connecting a custom domain with HTTPS, and managing a live site are pending customer acceptance. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Release inspection #132](https://github.com/getwinharris/agency/pull/132) · [Isolated rollback #75](https://github.com/getwinharris/agency/pull/75)
+- **Email for hosted sites.** `mail.bapx.in` is the planned webmail entry for eligible hosted sites, not an available service. Customer domain ownership, mailbox provisioning, quotas and real send/receive still need verification. bapX signup codes will use a separate transactional sender, not customer mailboxes. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Transactional delivery #59](https://github.com/getwinharris/agency/issues/59)
