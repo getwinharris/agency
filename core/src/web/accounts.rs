@@ -1,3 +1,11 @@
+// The sender and route are intentionally not configured in the public portal.
+#[allow(
+    dead_code,
+    reason = "signup service is not mounted before transactional mail acceptance"
+)]
+#[path = "signup_service.rs"]
+mod signup_service;
+
 use super::{APEX, APEX_ORIGIN, OPERATOR_ID, Site, admin_store, host};
 use axum::{
     Json, Router,
@@ -359,28 +367,45 @@ impl Accounts {
                 .remove(key)
                 .filter(|invitation| invitation.expires > now)
                 .ok_or(INVITE_INVALID)?;
-            let email = invitation.email;
-            if reserved(&email, operator) || records.members.contains_key(&email) {
-                return Err(INVITE_INVALID);
-            }
-            if records.members.len() >= MAX_MEMBERS {
-                return Err(UNAVAILABLE);
-            }
-            let id = member_id()?;
-            records.members.insert(
-                email.clone(),
-                Member {
-                    id: id.clone(),
-                    password,
-                },
-            );
-            Ok(Principal {
-                id,
-                identifier: email,
-                role: Role::Member,
-            })
+            insert_member(
+                records,
+                invitation.email,
+                password,
+                operator,
+                INVITE_INVALID,
+            )
         })
     }
+}
+
+// Invoke from Accounts::update so membership checks, ID creation and the write
+// are in the same critical section as the existing invitation path.
+fn insert_member(
+    records: &mut Records,
+    email: String,
+    password: PasswordHash,
+    operator: Option<&str>,
+    denied: Failure,
+) -> Result<Principal, Failure> {
+    if reserved(&email, operator) || records.members.contains_key(&email) {
+        return Err(denied);
+    }
+    if records.members.len() >= MAX_MEMBERS {
+        return Err(UNAVAILABLE);
+    }
+    let id = member_id()?;
+    records.members.insert(
+        email.clone(),
+        Member {
+            id: id.clone(),
+            password,
+        },
+    );
+    Ok(Principal {
+        id,
+        identifier: email,
+        role: Role::Member,
+    })
 }
 
 pub(super) fn admin_access(site: &Site, headers: &HeaderMap) -> Option<bool> {
@@ -391,13 +416,33 @@ pub(super) fn admin_access(site: &Site, headers: &HeaderMap) -> Option<bool> {
 }
 
 pub(super) fn routes() -> Router<Arc<Site>> {
-    Router::new()
+    signup_routes(None)
+}
+
+fn signup_routes(signup: Option<Arc<signup_service::Signup>>) -> Router<Arc<Site>> {
+    let availability_signup = signup.clone();
+    let router = Router::new()
         .route("/sign-in", post(sign_in))
         .route("/signup", post(sign_up))
+        .route(
+            "/signup/availability",
+            get(move |State(site): State<Arc<Site>>| {
+                let email_code_signup = availability_signup
+                    .as_ref()
+                    .is_some_and(|signup| signup.is_for_site(&site));
+                async move { Json(signup_service::Availability { email_code_signup }) }
+            }),
+        )
         .route("/session", get(session))
         .route("/sign-out", post(sign_out))
         .route("/invitations", post(invitation))
-        .route("/account-overview", get(account_overview))
+        .route("/account-overview", get(account_overview));
+    let router = if let Some(signup) = signup {
+        router.merge(signup_service::code_routes(signup))
+    } else {
+        router
+    };
+    router
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(guard))
 }
@@ -518,10 +563,7 @@ async fn sign_up(
     if !valid_token(&invite) {
         return Err(INVITE_INVALID);
     }
-    if password.len() > MAX_PASSWORD_BYTES
-        || !(15..=128).contains(&password.chars().count())
-        || password.chars().any(char::is_control)
-    {
+    if !valid_registration_password(&password) {
         return Err(INVALID);
     }
     work(site, move |site, accounts| {
@@ -620,6 +662,12 @@ fn body<T>(input: Result<Json<T>, JsonRejection>) -> Result<T, Failure> {
     input
         .map(|Json(value)| value)
         .map_err(|error| Failure(error.status(), INVALID.1))
+}
+
+fn valid_registration_password(password: &str) -> bool {
+    password.len() <= MAX_PASSWORD_BYTES
+        && (15..=128).contains(&password.chars().count())
+        && !password.chars().any(char::is_control)
 }
 
 fn normalize_email(value: &str) -> Option<String> {
