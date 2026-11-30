@@ -177,6 +177,7 @@
       "core/src/web/inquiry.rs",
       "core/src/web/published.rs",
       "core/src/web/signup_service.rs",
+      "core/src/web/signup_service/smtp.rs",
       "core/src/web/tests.rs"
     ],
     "web_sources": [

@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Test transactional signup-code submission over authenticated STARTTLS in a loopback-only fixture. Public email-code signup remains disabled.
+
 - Add the first-party `bapx-enterprise-workflow` skill and project skill documentation for approved team handoffs, without enabling hosted access.
 
 - Separate upcoming bapX Agent Cloud, self-hosted Private Core readiness, and the connected Cloudroom account controls in desktop Settings.
