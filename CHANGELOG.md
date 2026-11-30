@@ -6,6 +6,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Mark paid Cloud as coming soon until checkout is ready and clarify that Free is local-only, with no hosted mailbox, website, or cloud agent.
 
+- Add local Git project source maps and indexes to `bapx-cli project inventory` and the `room-cli` alias, without changing the Agency architecture generator.
+
 - Record the verified CLI web release and distinguish planned self-serve signup, Cloud billing, customer deployment, and hosted-site mail from capabilities already verified.
 
 - Share public web release checks between CI and the checkout CLI, including verification of the restored guided workspace preview.
