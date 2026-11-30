@@ -216,8 +216,9 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 - **bapX enterprise workflow skill.** The first-party source skill documents
   a scoped team handoff with local project inventory, authorized GitHub
-  context, Browser Use and Automations. It adds no new permissions, hosted
-  availability or public installer. [Project skills](configuration.md#bapx-enterprise-workflow-skill)
+  context, Browser Use and Automations. It appears in the shared project skill
+  catalog and adds no permissions or public installer. It does not launch bapX
+  Managed Cloud. [Project skills](configuration.md#bapx-enterprise-workflow-skill)
   · [Source skill #153](https://github.com/getwinharris/agency/issues/153)
 
 - **Local project inventory.** `bapx-cli project inventory` (also `room-cli`) generates and checks a tracked-path map and index inside a local Git checkout. Public package availability and Enterprise aggregation are not verified. [Command reference](cli-guide-and-skill.md#local-project-inventory)
