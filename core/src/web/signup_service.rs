@@ -156,7 +156,17 @@ pub(super) trait Sender: Send + Sync {
     ) -> Result<(), DeliveryFailed>;
 }
 
-pub(super) struct DeliveryFailed;
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DeliveryFailed {
+    /// A definite refusal, or a failure before a message could be submitted.
+    Rejected,
+    /// Submission may have happened but no acceptance was witnessed.
+    Indeterminate,
+}
+
+#[cfg(test)]
+#[path = "signup_service/smtp.rs"]
+mod smtp;
 
 #[derive(Default)]
 pub(super) enum Setup {
@@ -279,12 +289,21 @@ impl Signup {
         let Some(stage) = self.ledger.stage(address, flow, browser_expires)? else {
             return Ok(());
         };
-        let accepted = self
+        match self
             .sender
             .send_code(address, flow, &stage.attempt_id, &stage.code)
-            .is_ok();
-        self.ledger
-            .delivery_result(address, flow, &stage.attempt_id, accepted)
+        {
+            Ok(()) => self
+                .ledger
+                .delivery_result(address, flow, &stage.attempt_id, true),
+            Err(DeliveryFailed::Rejected) => {
+                self.ledger
+                    .delivery_result(address, flow, &stage.attempt_id, false)
+            }
+            // Keep the unverifiable attempt until proof expiry. The code cannot
+            // redeem, and another request cannot trigger an immediate duplicate.
+            Err(DeliveryFailed::Indeterminate) => Ok(()),
+        }
     }
 
     /// Confirms only an accepted, unused proof. Does not sign in, elevate, or provision.
@@ -691,7 +710,7 @@ mod tests {
                 .unwrap()
                 .insert(flow.to_owned(), code.to_owned());
             if self.fails.load(Ordering::Relaxed) {
-                Err(DeliveryFailed)
+                Err(DeliveryFailed::Rejected)
             } else {
                 Ok(())
             }
@@ -799,6 +818,53 @@ mod tests {
                 .members
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn indeterminate_delivery_is_unusable_and_does_not_trigger_a_second_send() {
+        struct AmbiguousMailbox(Mutex<Vec<String>>);
+        impl Sender for AmbiguousMailbox {
+            fn send_code(
+                &self,
+                _address: &str,
+                _flow: &str,
+                _attempt_id: &str,
+                code: &str,
+            ) -> Result<(), DeliveryFailed> {
+                self.0.lock().unwrap().push(code.to_owned());
+                Err(DeliveryFailed::Indeterminate)
+            }
+        }
+        let fixture = Fixture::new();
+        let mail = Arc::new(AmbiguousMailbox(Mutex::new(Vec::new())));
+        let signup = Signup::open(
+            fixture.site(),
+            Setup::Enabled {
+                key: [0x65; 32],
+                sender: Arc::clone(&mail) as Arc<dyn Sender>,
+            },
+        )
+        .unwrap()
+        .unwrap();
+        let flow = "00112233445566778899aabbccddeeff";
+        signup.send(EMAIL, flow, u64::MAX).unwrap();
+        let code = mail.0.lock().unwrap()[0].clone();
+        assert!(!signup.ledger.consume(EMAIL, flow, &code).unwrap());
+        signup
+            .ledger
+            .transaction(|state, now| {
+                let row = state
+                    .recipients
+                    .get_mut(&signup.ledger.recipient(EMAIL))
+                    .unwrap();
+                row.sent[0] = now.saturating_sub(COOLDOWN);
+                state.sent[0] = now.saturating_sub(COOLDOWN);
+                assert!(!row.proof.as_ref().unwrap().delivered);
+                Ok(((), true))
+            })
+            .unwrap();
+        signup.send(EMAIL, flow, u64::MAX).unwrap();
+        assert_eq!(mail.0.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]

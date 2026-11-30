@@ -28,3 +28,9 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Also used by Tokio and ring. Use the platform's file flags for site snapshots.
 libc = "0.2"
+
+# The SMTP adapter is confined to the synthetic loopback harness. Ordinary
+# serve-web builds cannot construct it or turn on email-code signup.
+[target.'cfg(unix)'.dev-dependencies]
+lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
