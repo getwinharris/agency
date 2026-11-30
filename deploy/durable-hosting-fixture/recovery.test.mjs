@@ -4,6 +4,7 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 
 const fixture = new URL("./worker.mjs", import.meta.url);
@@ -174,4 +175,18 @@ test("Chromium renders the exact preview and verified deployment", {
   const result = await call(root, "advance", "project-a", revision);
   assert.equal(result.state, "verified");
   await render("serve", result.deployment);
+});
+
+test("a same-identity provider with missing receipt cannot silently republish", async t => {
+  const root = await sandbox(t);
+  const p = await call(root, "advance", "project-a", revision);
+  await call(root, "approve", "project-a", revision, p.preview);
+  await killAt(root, "after-provider");
+  const provider = new DatabaseSync(join(root, "provider.sqlite"));
+  provider.prepare("DELETE FROM effects WHERE operation=?").run(p.operation);
+  provider.close();
+  const result = await child(root, "advance", ["project-a", revision]).done;
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /Missing provider receipt/);
+  assert.equal((await call(root, "status", "project-a", revision)).effects, 0);
 });

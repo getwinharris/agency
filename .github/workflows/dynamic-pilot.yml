@@ -8,8 +8,6 @@ on:
       - 'deploy/durable-hosting-fixture/**'
       - 'starters/app-admin/**'
       - '.github/workflows/dynamic-pilot.yml'
-  push:
-    branches: ['bapx/162-durable-hosting-fixture']
   workflow_dispatch:
 
 permissions:
@@ -17,7 +15,6 @@ permissions:
 
 jobs:
   dynamic-pilot:
-    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

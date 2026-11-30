@@ -18,7 +18,9 @@ The test supervisor uses SIGKILL after the committed build and after the provide
 effect but before the worker saves its receipt. A later worker reads persisted
 state. Approval is tied to the exact scope and preview. The provider reuses a
 stable key for the account, business, project and source revision, and a
-replacement provider ledger fails closed. Browser QA exercises both loopback
+replaced ledger or a missing receipt after a publish claim fails closed.
+A claim that crashes before writing a provider receipt needs reconciliation,
+not an automatic retry. Browser QA exercises both loopback
 preview and published fixture URLs on ephemeral ports.
 
 IDs entered into this local test CLI are fixture inputs, not credentials.

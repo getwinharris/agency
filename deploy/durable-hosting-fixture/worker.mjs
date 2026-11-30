@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 
 const [root, command, account, business, project, revision, option] = process.argv.slice(2);
 const slug = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -66,6 +67,17 @@ function assertEffect(row) {
   }
   return row;
 }
+async function reconcile() {
+  // Another worker may be issuing the already-claimed operation. A missing
+  // receipt is ambiguous, so a follower may wait briefly but cannot reissue.
+  const deadline = Date.now() + 1000;
+  do {
+    const existing = effect();
+    if (existing) return assertEffect(existing);
+    await delay(25);
+  } while (Date.now() < deadline);
+  throw new Error("Missing provider receipt; refusing to deploy again");
+}
 function view() {
   const row = run();
   return {run: runId, operation, project, revision, state: row?.state ?? "absent",
@@ -128,31 +140,32 @@ if (command === "approve" || command === "deny") {
     return result.changes === 1;
   });
   if (built) await crashPoint("after-build");
-  const deploy = transaction(db, () => {
+  const action = transaction(db, () => {
     const row = run();
     if (row.artifact !== artifact || digest("artifact", revision, row.body) !== artifact) throw new Error("Build artifact does not match this run");
     if (row.state === "built") {
       db.prepare("UPDATE runs SET state='awaiting-approval', preview=? WHERE key=?").run(preview, runId);
-      return false;
+      return "idle";
     }
-    if (!["approved", "deploying", "deployed", "verified"].includes(row.state)) return false;
+    if (!["approved", "deploying", "deployed", "verified"].includes(row.state)) return "idle";
     if (row.approval !== preview || row.preview !== preview) {
       throw new Error("Approval is not bound to this preview");
     }
     if (row.state === "approved") {
       db.prepare("UPDATE runs SET state='deploying' WHERE key=?").run(runId);
+      return "publish";
     }
-    return row.state !== "verified";
+    return row.state === "verified" ? "idle" : "reconcile";
   });
-  if (deploy) {
-    const {row, published} = transaction(provider, () => {
+  if (action !== "idle") {
+    const {row, published} = action === "publish" ? transaction(provider, () => {
       const existing = effect();
       if (existing) return {row: assertEffect(existing), published: false};
       if (run().state !== "deploying") throw new Error("Missing provider receipt; refusing to deploy again");
       const receipt = digest("receipt", operation, artifact);
       provider.prepare("INSERT INTO effects VALUES (?,?,?,?,?)").run(operation, runId, artifact, receipt, run().body);
       return {row: assertEffect(effect()), published: true};
-    });
+    }) : {row: await reconcile(), published: false};
     if (published) await crashPoint("after-provider");
     transaction(db, () => {
       const current = run();
