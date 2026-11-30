@@ -57,14 +57,16 @@ const awakeSchema = z.object({
   recheck_ms: z.number().int().min(1_000).max(3_600_000).catch(60_000),
 });
 export type SandboxAccount = { website: string; userId: string; token: string };
-type AccountRequest = { account: SandboxAccount; signal: AbortSignal };
+type AccountRequest = { account: SandboxAccount; signal: AbortSignal; exactToken?: true };
+type SkillsCopyAccount = AccountRequest & { exactToken: true };
 const ACCOUNT_CHANGED = "The Cloudroom account changed. Try again.";
 /** Throws when a reset aborted `signal`; a caller's own timeout is left to fail as before. */
 const cancelled = (signal: AbortSignal) => { if (signal.reason instanceof CloudroomError) throw signal.reason; };
 /** Throws once a reset cancelled `only`, or `account`, just read, is not `only`'s. Call it after the last await before a write. */
 const check = (only: AccountRequest, account: SandboxAccount | null) => {
   cancelled(only.signal);
-  if (account?.userId !== only.account.userId || account.website !== only.account.website) throw new CloudroomError(ACCOUNT_CHANGED);
+  if (account?.userId !== only.account.userId || account.website !== only.account.website
+    || (only.exactToken && account.token !== only.account.token)) throw new CloudroomError(ACCOUNT_CHANGED);
 };
 export type SandboxConnection = { url: string; token: string };
 export type SandboxTrigger = "app_launch" | "app_activity" | "composer" | "thread_typing" | "thread_view" | "teleport_local";
@@ -683,12 +685,7 @@ export async function sandboxGithubLogin(token: string): Promise<string> {
   return JSON.stringify({ token, ...(name ? { name } : {}), ...(email ? { email } : {}) });
 }
 
-export const skillsSourceSchema = z.object({ id: z.string(), name: z.string() });
-export type SkillsSource = z.infer<typeof skillsSourceSchema>;
-const configUploadReplySchema = z.union([
-  z.object({ skipped: z.literal(true), owner: skillsSourceSchema }),
-  z.object({ url: z.string().url(), owner: skillsSourceSchema.optional() }),
-]);
+const configUploadReplySchema = z.object({ url: z.string().url() });
 const environmentSchema = z.object({
   variables: z.array(z.object({ name: z.string(), hint: z.string() })), setup: z.string(),
   repos: z.array(z.string()).default([]), mcp: z.array(z.string()).default([]), available: z.array(z.string()).optional(), pushed: z.record(z.string(), z.number()).optional(), ids: z.record(z.string(), z.number()).optional(), login: z.string().optional(),
@@ -696,7 +693,6 @@ const environmentSchema = z.object({
   repoSync: z.array(z.object({ repo: z.string(), branch: z.string(), every: z.number(), on: z.boolean() })).default([]),
   branches: z.array(z.string()).optional(),
   commitEmail: z.string().default(""),
-  skillsSource: skillsSourceSchema.optional(),
 });
 export type CloudEnvironment = z.infer<typeof environmentSchema>;
 export const cloudEnvironmentRequestSchema = z.discriminatedUnion("action", [
@@ -991,11 +987,8 @@ export class SandboxDirectory {
     readonly account: () => Promise<SandboxAccount | null>,
     private readonly woke: (thread: string) => void = () => {},
     private readonly copiedFile = "",
-    private readonly computer: () => Promise<SkillsSource | null> = async () => null,
+    private readonly configAllowed: (website: string) => boolean = () => true,
   ) {}
-
-  /** This computer's stable identity for single-owner Cloud skills sync, or null when unavailable. */
-  computerIdentity(): Promise<SkillsSource | null> { return this.computer().catch(() => null); }
 
   /** Aborted by each reset (#1940): requests sent before an account switch or sign-out never fill the next one's state. */
   private session = new AbortController();
@@ -1611,7 +1604,6 @@ export class SandboxDirectory {
     this.configDigest = "";
     this.configIssue = null;
     this.configLeftOut = [];
-    this.configOwner = null;
     // The next sign-in asks again whether the website lists threads, instead of keeping an old "no" for an hour.
     this.threadsSupport = null;
     this.threadsFailed = 0;
@@ -1781,7 +1773,6 @@ export class SandboxDirectory {
   async environment(request: CloudEnvironmentRequest | McpChange): Promise<CloudEnvironment> {
     const environment = environmentSchema.parse(await this.call(request, "environment"));
     this.mcpNames = environment.mcp;
-    if (environment.skillsSource) this.configOwner = environment.skillsSource;
     return environment;
   }
 
@@ -2180,40 +2171,60 @@ export class SandboxDirectory {
   configIssue: string | null = null;
   /** Dependency and cache folders the last good upload left out, as `skill/folder`. */
   configLeftOut: string[] = [];
-  /** The computer that currently owns Cloud skills for this account, learned from upload replies or environment(). */
-  configOwner: SkillsSource | null = null;
-  /** When this computer last copied skills and instructions to the signed-in account. Saved, so after a restart Settings
-   *  still shows how old the cloud's copy is while uploads keep failing (#214). */
+  /** Capture once, before reading skill choices or waiting in the upload queue. */
+  async bindSkillsCopyAccount(): Promise<SkillsCopyAccount> {
+    const bound = await this.bind();
+    this.assertConfigAllowed(bound.account.website);
+    return { ...bound, exactToken: true };
+  }
+
+  private assertConfigAllowed(website: string): void {
+    if (!this.configAllowed(website)) {
+      throw new CloudroomError("Dev builds don't sync skills to production cloudroom.dev. Point to a local website or set CLOUDROOM_DEV_SYNC=1.", 409, "cloud_skills_dev_blocked");
+    }
+  }
+
+  async checkSkillsCopyAccount(bound: SkillsCopyAccount): Promise<void> {
+    check(bound, await this.account());
+    this.assertConfigAllowed(bound.account.website);
+  }
+
+  /** When this computer last copied skills and instructions to this account. A legacy marker without
+   *  a website cannot identify the receiving account and is not displayed until a verified copy. */
   async configCopiedAt(): Promise<number | null> {
     if (!this.copiedFile) return null;
+    const signal = this.session.signal;
     const [account, saved] = await Promise.all([
       this.account().catch(() => null),
-      // A missing or broken file means no known copy, never a failed skills list.
-      readFile(this.copiedFile, "utf8").then(text => z.object({ userId: z.string(), at: z.number() }).parse(JSON.parse(text))).catch(() => null),
+      readFile(this.copiedFile, "utf8").then(text => z.object({ userId: z.string(), website: z.string(), at: z.number() }).parse(JSON.parse(text))).catch(() => null),
     ]);
-    return saved && saved.userId === account?.userId ? saved.at : null;
+    if (signal.aborted || !saved || !account || saved.userId !== account.userId || saved.website !== account.website) return null;
+    return saved.at;
   }
-  /** Uploads this Mac's skills and instructions when they change, then pushes them to awake sandboxes. At most once a minute,
-   *  unless the user just changed which skills the cloud gets. `inCloud` picks the skills by name; `claim` explicitly moves
-   *  Cloud skills ownership to this computer (docs/scopes/skills.md). */
-  copyMacConfig(inCloud: (name: string) => boolean, force = false, claim = false): Promise<void> {
+
+  /** Legacy upload of selected skills and instructions, then a push to awake sandboxes of the same account. */
+  async copyMacConfig(inCloud: (name: string) => boolean, force = false, only?: SkillsCopyAccount): Promise<void> {
+    const bound = only ?? await this.bindSkillsCopyAccount();
     // One upload at a time, so an older skill choice never lands after a newer one.
-    const run = this.configRun.then(() => this.uploadConfig(inCloud, force, claim)).catch((error: unknown) => {
-      this.configIssue = error instanceof Error ? error.message : String(error);
+    const run = this.configRun.then(() => this.uploadConfig(inCloud, force, bound)).catch(async (error: unknown) => {
+      // A refusal from a previous account must not appear in the next one's settings.
+      try {
+        await this.checkSkillsCopyAccount(bound);
+        bound.signal.throwIfAborted();
+        this.configIssue = error instanceof Error ? error.message : String(error);
+      } catch {}
       throw error;
     });
     this.configRun = run.catch(() => {});
     return run;
   }
 
-  private async uploadConfig(inCloud: (name: string) => boolean, force: boolean, claim: boolean): Promise<void> {
-    if (!force && !claim && Date.now() - this.configAt < RECHECK_MS) return;
+  private async uploadConfig(inCloud: (name: string) => boolean, force: boolean, bound: SkillsCopyAccount): Promise<void> {
+    const current = () => this.checkSkillsCopyAccount(bound);
+    await current();
+    bound.signal.throwIfAborted();
+    if (!force && Date.now() - this.configAt < RECHECK_MS) return;
     this.configAt = Date.now();
-    const me = await this.computerIdentity();
-    if (!claim && this.configOwner && me && this.configOwner.id !== me.id) {
-      this.configIssue = null;
-      return;
-    }
     const home = homedir();
     const collect = async () => {
       const instructionPaths = (await Promise.all(
@@ -2276,7 +2287,12 @@ export class SandboxDirectory {
       const issue = summarizeConfigIssue({ fallbackReason: null, oversized: picked.oversized, unreadable: picked.unreadable, copiedAny: false });
       if (issue) throw new CloudroomError(issue);
       // A computer with no skills or instructions never replaces the account's bundle on its own (#237); only a Settings change may empty it.
-      if (!force) { this.configIssue = null; return; }
+      if (!force) {
+        await current();
+        bound.signal.throwIfAborted();
+        this.configIssue = null;
+        return;
+      }
     }
 
     let tar: Buffer;
@@ -2310,43 +2326,49 @@ export class SandboxDirectory {
     }
     const issue = summarizeConfigIssue({ fallbackReason, oversized: picked.oversized, unreadable: picked.unreadable, copiedAny: true });
     const leftOut = fallbackReason ? [] : [...new Set(picked.keptSkills.flatMap(entry => entry.leftOut.map(name => `${entry.name}/${name}`)))];
+    await current();
+    bound.signal.throwIfAborted();
     const prevIssue = this.configIssue;
     const digest = contentDigest(tar);
-    if (digest === this.configDigest && !claim) {
+    if (digest === this.configDigest) {
       this.configIssue = issue;
       this.configLeftOut = leftOut;
       if (issue && issue !== prevIssue) throw new CloudroomError(issue);
       return;
     }
-    const uploadBody = { action: "upload", ...(me ? { computer: me } : {}), ...(claim ? { claim: true } : {}) };
-    const rawReply = await this.call(uploadBody, "config").catch(async (error: unknown) => {
-      // Older websites reject extra keys with 400; fall back once on regular uploads so newer apps keep working.
-      if (me && !claim && error instanceof CloudroomError && error.status === 400) {
-        return this.call({ action: "upload" }, "config");
-      }
-      throw error;
+    const { url } = configUploadReplySchema.parse(await this.call({ action: "upload" }, "config", bound));
+    await current();
+    bound.signal.throwIfAborted();
+    const response = await fetch(url, {
+      method: "PUT", redirect: "error", headers: { "Content-Type": "application/gzip", "x-upsert": "true" },
+      body, signal: AbortSignal.any([bound.signal, AbortSignal.timeout(120_000)]),
+    }).catch(() => {
+      bound.signal.throwIfAborted();
+      // A signed URL is never returned in an error message.
+      throw new CloudroomError("Your skills could not be copied to cloud sandboxes.");
     });
-    const reply = configUploadReplySchema.parse(rawReply);
-    if ("skipped" in reply) {
-      this.configOwner = reply.owner;
-      this.configIssue = null;
-      return;
-    }
-    const response = await fetch(reply.url, { method: "PUT", redirect: "error", headers: { "Content-Type": "application/gzip", "x-upsert": "true" }, body, signal: AbortSignal.timeout(120_000) });
+    await current();
+    bound.signal.throwIfAborted();
     if (!response.ok) throw new CloudroomError(`Your skills could not be copied to cloud sandboxes (HTTP ${response.status}).`);
-    if (reply.owner) this.configOwner = reply.owner;
-    else if (claim && me) this.configOwner = me;
     this.configDigest = digest;
     this.configIssue = issue;
     this.configLeftOut = leftOut;
-    const account = await this.account().catch(() => null);
-    if (account && this.copiedFile) {
-      // Written aside and renamed, so a crash mid-write never leaves a cut-off file.
+    if (this.copiedFile) {
+      const { userId, website } = bound.account;
       const file = this.copiedFile, temp = `${file}.${randomUUID()}.tmp`;
-      await writeFile(temp, JSON.stringify({ userId: account.userId, at: Date.now() }), { mode: 0o600 }).then(() => rename(temp, file)).catch(() => rm(temp, { force: true }).catch(() => {}));
+      try {
+        await writeFile(temp, JSON.stringify({ userId, website, at: Date.now() }), { mode: 0o600 });
+        await current();
+        bound.signal.throwIfAborted();
+        await rename(temp, file);
+      } catch {
+        await rm(temp, { force: true }).catch(() => {});
+      }
     }
-    // Awake sandboxes get the change now; sleeping ones apply it when they wake.
-    await this.call({ action: "push" }, "config").catch((error: unknown) => {
+    await current();
+    bound.signal.throwIfAborted();
+    await this.call({ action: "push" }, "config", bound).catch((error: unknown) => {
+      bound.signal.throwIfAborted();
       throw new CloudroomError(`Your skills were saved, but awake sandboxes could not get them yet: ${error instanceof Error ? error.message : String(error)}`);
     });
     if (issue && issue !== prevIssue) throw new CloudroomError(issue);

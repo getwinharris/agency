@@ -106,12 +106,6 @@ export interface CloudroomGithubAccount {
   reposUrl?: string;
 }
 
-/** The single computer whose skills and global instructions sync to Cloud. */
-export interface CloudSkillsSource {
-  id: string;
-  name: string;
-}
-
 /** Every new cloud thread starts with these (synced with the website). Values are never returned; `hint` is the
  *  last 4 characters of long values. */
 export interface CloudEnvironment {
@@ -137,8 +131,6 @@ export interface CloudEnvironment {
   loops?: Record<string, number>;
   /** The email cloud agents commit with; empty means the GitHub account's private noreply address. */
   commitEmail: string;
-  /** The computer whose skills sync to Cloud; missing until an upgraded app uploads or claims skills. */
-  skillsSource?: CloudSkillsSource;
 }
 
 /** A repo that is not a Cloudroom project yet: a Git folder on this Mac, or a GitHub repo. */
@@ -285,14 +277,10 @@ export interface CloudSkills {
   /** Missing from older servers' answers. */
   leftOut?: string[];
   copiedAt?: number | null;
-  /** The computer that currently owns Cloud skills for this account, or null when not yet known. */
-  owner?: CloudSkillsSource | null;
-  /** This computer's ID, compared with `owner.id` to tell whether this computer syncs Cloud skills. */
-  computerId?: string | null;
   /** True in dev builds signed into production cloudroom.dev, where skill sync is turned off. */
   devBlocked?: boolean;
 }
-export type CloudSkillsChange = { names: string[]; cloud: boolean } | { auto: boolean } | { claim: true };
+export type CloudSkillsChange = { names: string[]; cloud: boolean } | { auto: boolean };
 /** An MCP server on this Mac (Claude Code or Codex). `macOnly`: it runs a program or uses a path only this Mac has.
  *  `signIn`: a cloud server that uses OAuth, "needed" until the user signs in once for the cloud. */
 export interface MacMcpServer {

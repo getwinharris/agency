@@ -1,13 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { hostname } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { getHost } from "@cloudroom/db";
 import { PERSONAL_PROJECT_ID, type ThreadEventType } from "@cloudroom/domain";
-import { readOrCreateSecretFile } from "@cloudroom/secret-storage";
 import { ApiError } from "../../errors.js";
-import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
 import { macClaudeSignedIn } from "./claude-token.js";
 import { CloudroomClient, CloudroomConnectionError, CloudroomError, UPLOAD_PART, type VmRun, type VmRunResult } from "./client.js";
 import { CloudSync, type SyncHost } from "./cloud-sync.js";
@@ -16,7 +12,7 @@ import { CodexAccounts } from "./codex-accounts.js";
 import { uploadInParts } from "./fork.js";
 import { CloudGitError, savedWorkspacePath } from "./git.js";
 import { GpuApprovals } from "./gpu.js";
-import { CloudHostBridge, createKeyedLock, TELEMETRY_ID_FILE_NAME } from "./host-bridge.js";
+import { CloudHostBridge, createKeyedLock } from "./host-bridge.js";
 import { noteWake } from "./previews.js";
 import { cloudRepository, workspaceName, type ProjectCopyJob } from "./project-copy.js";
 import {
@@ -25,6 +21,7 @@ import {
   CHECKOUT_READ_TIMEOUT_MS,
   CLEAR_DISK,
   connectionSchema,
+  devProdSyncBlocked,
   HOSTED_WEBSITE,
   keySourceOf,
   publicError,
@@ -186,12 +183,7 @@ export class CloudRuntime implements SyncHost {
         this.hooks.onWakeNoted?.();
       },
       join(host.config.dataDir, "cloudroom-skills-copied.json"),
-      async () => {
-        const id = await readOrCreateSecretFile({ bytes: 16, dataDir: host.config.dataDir, encoding: "hex", fileName: TELEMETRY_ID_FILE_NAME });
-        const hostId = readPrimaryHostIdFromDataDir({ dataDir: host.config.dataDir });
-        const raw = (hostId && getHost(host.db, hostId)?.name) || hostname().replace(/\.local$/i, "") || "This computer";
-        return { id, name: raw.trim().slice(0, 120) || "This computer" };
-      },
+      (website) => !devProdSyncBlocked(host.config.isDevelopment, website),
     );
     // A website that lists threads brings runs through the one adoption path (cloud-sync.ts); an older one, as before.
     // The minute's awake answer repeats the last week's runs, so only a run new here, once per app run, asks for a list.

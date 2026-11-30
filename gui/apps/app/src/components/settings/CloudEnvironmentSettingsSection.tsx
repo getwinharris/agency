@@ -2,7 +2,7 @@ import { useGitlabConnection } from "@/hooks/useGitlabConnection";
 import { COMPUTER, COMPUTER_TITLE } from "@cloudroom/domain";
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CloudEnvironment, CloudEnvironmentChange, CloudSkillsChange, CloudSkillsSource } from "@cloudroom/sdk/browser";
+import type { CloudEnvironment, CloudEnvironmentChange, CloudSkillsChange } from "@cloudroom/sdk/browser";
 import { Button } from "@cloudroom/shared-ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@cloudroom/shared-ui/command";
 import { Icon } from "@cloudroom/shared-ui/icon";
@@ -121,14 +121,7 @@ function CloudroomAccountEnvironment({ accountId }: { accountId: string }) {
           <CopyLoginsCard accountId={accountId} />
           <GithubCard accountId={accountId} synced={data.repoSync.filter((row) => row.on).length} />
           <GitlabCard accountId={accountId} />
-          <SkillsCard
-            accountId={accountId}
-            skillsSource={data.skillsSource}
-            onClaimed={(owner) => {
-              if (owner) queryClient.setQueryData<CloudEnvironment>(environmentKey, (prev) => (prev ? { ...prev, skillsSource: owner } : prev));
-              void queryClient.invalidateQueries({ queryKey: environmentKey, exact: true });
-            }}
-          />
+          <SkillsCard accountId={accountId} />
           <McpCard accountId={accountId} inCloud={data.mcp} onSaved={saved} />
           <VariablesCard environment={data} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
           <ReposCard accountId={accountId} repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
@@ -513,11 +506,7 @@ function VariablesCard({
   );
 }
 
-function SkillsCard({ accountId, skillsSource, onClaimed }: {
-  accountId: string;
-  skillsSource?: CloudSkillsSource;
-  onClaimed: (owner?: CloudSkillsSource | null) => void;
-}) {
+function SkillsCard({ accountId }: { accountId: string }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const here = useThisComputer();
@@ -526,20 +515,13 @@ function SkillsCard({ accountId, skillsSource, onClaimed }: {
   const skills = useQuery({ queryKey: skillsKey, queryFn: ({ signal }) => sdk.cloudroom.cloudSkills(signal), refetchInterval: 15_000, retry: false });
   const change = useMutation({
     mutationFn: (change: CloudSkillsChange) => sdk.cloudroom.setCloudSkills(change),
-    onSuccess: (next, variables) => {
-      queryClient.setQueryData(skillsKey, next);
-      if ("claim" in variables) onClaimed(next.owner);
-    },
+    onSuccess: (next) => queryClient.setQueryData(skillsKey, next),
   });
   const data = skills.data;
   const all = data?.skills ?? [];
   // An older server's answer, still in the phone app's offline cache, has neither field.
   const leftOut = data?.leftOut ?? [];
-  const owner = skillsSource ?? data?.owner ?? null;
   const devBlocked = data?.devBlocked === true;
-  const ownedElsewhere = Boolean(!devBlocked && owner && data?.computerId && owner.id !== data.computerId);
-  const readOnly = devBlocked || ownedElsewhere;
-  const claiming = change.isPending && Boolean(change.variables && "claim" in change.variables);
   const query = search.trim().toLowerCase();
   const shown = query ? all.filter((skill) => skill.name.includes(query) || skill.description.toLowerCase().includes(query)) : all;
   const set = (cloud: boolean) => {
@@ -577,16 +559,6 @@ function SkillsCard({ accountId, skillsSource, onClaimed }: {
               Dev build — skill sync to production cloudroom.dev is off. Run against a local website or set <code>CLOUDROOM_DEV_SYNC=1</code> to enable.
             </p>
           )}
-          {ownedElsewhere && owner && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-recessed/60 px-4 py-2.5">
-              <p className="text-xs text-subtle-foreground">
-                Cloud skills are synced from <span className="font-medium text-foreground">{owner.name}</span>. Skills on {here} won’t overwrite them.
-              </p>
-              <Button size="sm" variant="outline" disabled={change.isPending} onClick={() => change.mutate({ claim: true })}>
-                {claiming ? "Switching…" : `Use ${here}`}
-              </Button>
-            </div>
-          )}
           {!all.length ? (
             <p className="border-t border-border px-4 py-3 text-xs text-subtle-foreground">
               No skills on {here} yet. Add them to <code>~/.agents/skills</code>.
@@ -601,10 +573,10 @@ function SkillsCard({ accountId, skillsSource, onClaimed }: {
                       type="button"
                       title={skill.description || undefined}
                       aria-pressed={skill.cloud}
-                      disabled={change.isPending || readOnly}
+                      disabled={change.isPending || devBlocked}
                       onClick={() => change.mutate({ names: [skill.name], cloud: !skill.cloud })}
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-xs transition-colors ${
-                        readOnly ? "disabled:cursor-not-allowed disabled:opacity-60" : "disabled:cursor-wait"
+                        devBlocked ? "disabled:cursor-not-allowed disabled:opacity-60" : "disabled:cursor-wait"
                       } ${
                         skill.cloud
                           ? "border-primary/40 bg-primary/15 text-primary-text hover:bg-primary/25"
@@ -622,17 +594,17 @@ function SkillsCard({ accountId, skillsSource, onClaimed }: {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-recessed/40 px-4 py-2">
                 <label className="flex items-center gap-2 text-xs text-subtle-foreground">
-                  <Switch checked={data.auto} disabled={change.isPending || readOnly} onCheckedChange={(auto) => change.mutate({ auto })} />
+                  <Switch checked={data.auto} disabled={change.isPending || devBlocked} onCheckedChange={(auto) => change.mutate({ auto })} />
                   New skills go to the cloud automatically
                 </label>
                 <div className="flex items-center gap-1">
                   <span className="mr-1 text-xs text-subtle-foreground">
                     {all.filter((skill) => skill.cloud).length} of {all.length} in cloud
                   </span>
-                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || readOnly || shown.every((skill) => skill.cloud)} onClick={() => set(true)}>
+                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || devBlocked || shown.every((skill) => skill.cloud)} onClick={() => set(true)}>
                     Select all
                   </Button>
-                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || readOnly || shown.every((skill) => !skill.cloud)} onClick={() => set(false)}>
+                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || devBlocked || shown.every((skill) => !skill.cloud)} onClick={() => set(false)}>
                     Clear
                   </Button>
                 </div>
@@ -647,9 +619,8 @@ function SkillsCard({ accountId, skillsSource, onClaimed }: {
         </p>
       )}
       {/* When the cloud's copy is from, so a failing upload shows how stale Cloud threads' skills are (#214). */}
-      {data && !readOnly && (owner != null || data.copiedAt != null || leftOut.length > 0) && (
+      {data && !devBlocked && (data.copiedAt != null || leftOut.length > 0) && (
         <p className="border-t border-border px-4 py-2 text-xs text-subtle-foreground">
-          {owner != null && `Synced from ${owner.name}. `}
           {data.copiedAt != null &&
             `Last copied to the cloud: ${formatRelativeTime({ timestamp: data.copiedAt, now: skills.dataUpdatedAt })}. `}
           {leftOut.length > 0 &&

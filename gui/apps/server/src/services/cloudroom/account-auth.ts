@@ -191,9 +191,13 @@ export class CloudAccountAuth {
   }
 
   async uploadMacConfig(): Promise<void> {
+    const bound = await this.rt.sandboxes.bindSkillsCopyAccount().catch(() => null);
     if (!await this.rt.sandboxMode() || await this.devProdSyncBlocked()) return;
     await Promise.all([
-      this.rt.sandboxes.copyMacConfig(skillInCloud(await cloudSkills(this.rt.host.deps))).catch((error) => this.rt.host.warn("Skills could not be copied to cloud sandboxes", error)),
+      bound && (async () => {
+        await this.rt.sandboxes.checkSkillsCopyAccount(bound);
+        await this.rt.sandboxes.copyMacConfig(skillInCloud(await cloudSkills(this.rt.host.deps)), false, bound);
+      })().catch((error) => this.rt.host.warn("Skills could not be copied to cloud sandboxes", error)),
       this.rt.sandboxes.refreshMacMcp().catch((error) => this.rt.host.warn("MCP servers could not be copied to cloud sandboxes", error)),
     ]);
   }
