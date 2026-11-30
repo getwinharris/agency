@@ -298,6 +298,7 @@
     ],
     "bundled_skills": [
       "skills/adr-verbatim/SKILL.md",
+      "skills/bapx-enterprise-workflow/SKILL.md",
       "skills/create-loop/SKILL.md",
       "skills/decisions/SKILL.md",
       "skills/deepapi/SKILL.md",

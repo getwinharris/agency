@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add the first-party `bapx-enterprise-workflow` skill and project skill documentation for approved team handoffs, without enabling hosted access.
+
 - Mark paid Cloud as coming soon until checkout is ready and clarify that Free is local-only, with no hosted mailbox, website, or cloud agent.
 
 - Add local Git project source maps and indexes to `bapx-cli project inventory` and the `room-cli` alias, without changing the Agency architecture generator.
