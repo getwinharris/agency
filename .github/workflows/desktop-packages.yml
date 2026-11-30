@@ -1,28 +1,8 @@
-name: Desktop packages
+name: Isolated Apple Silicon package QA
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/desktop-packages.yml'
-      - 'core/**'
-      - 'gui/**'
-      - '!gui/apps/android/**'
-      - '!gui/apps/www/**'
-      - 'skills/**'
-      - 'LICENSE'
-      - 'NOTICE'
   push:
-    branches: [main]
-    paths:
-      - '.github/workflows/desktop-packages.yml'
-      - 'core/**'
-      - 'gui/**'
-      - '!gui/apps/android/**'
-      - '!gui/apps/www/**'
-      - 'skills/**'
-      - 'LICENSE'
-      - 'NOTICE'
-  workflow_dispatch:
+    branches: ['qa/macos26-first-party-package']
 
 permissions:
   contents: read
@@ -37,14 +17,8 @@ jobs:
       matrix:
         include:
           - platform: macos-arm64
-            runner: macos-15
+            runner: macos-26
             command: dist
-          - platform: windows-x64
-            runner: windows-2025
-            command: dist:win
-          - platform: linux-x64
-            runner: ubuntu-24.04
-            command: dist:linux
     defaults:
       run:
         working-directory: gui
@@ -55,7 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 'c7c455b7c11a5f65363626c67f39f1128878489b'
           persist-credentials: false
+      - name: Verify exact checkout and Apple Silicon runner
+        run: |
+          test "$(git rev-parse HEAD)" = 'c7c455b7c11a5f65363626c67f39f1128878489b'
+          test "$(uname -m)" = arm64
+          sw_vers
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: gui/.nvmrc
@@ -192,7 +172,7 @@ jobs:
             lines.push(`${hash.digest("hex")}  ${name}`);
           }
           await writeFile(`${directory}/SHA256SUMS.txt`, lines.join("\n") + "\n");
-          const revision = process.env.GITHUB_SHA;
+          const revision = "c7c455b7c11a5f65363626c67f39f1128878489b";
           if (!/^[a-f0-9]{40}$/.test(revision ?? "")) throw new Error("Missing exact package source revision");
           const candidate = {
             product: "bapX Agents",
@@ -210,7 +190,7 @@ jobs:
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bapx-agents-${{ matrix.platform }}
+          name: bapx-agents-${{ matrix.platform }}-isolated-qa
           path: |
             gui/apps/desktop/release.noindex/bapx-agents-*.dmg
             gui/apps/desktop/release.noindex/bapx-agents-*.zip
