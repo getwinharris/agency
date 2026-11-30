@@ -213,7 +213,7 @@ it("separates established vendor controls and saves only there", async () => {
 
 it("does not render the old environment when the verified account changes or signs out", async () => {
   const client = buildClient();
-  let snapshot = vendor();
+  let snapshot: ReturnType<typeof vendor> | typeof disconnected = vendor();
   mocks.connection.mockImplementation(async () => response(snapshot));
   mocks.cloudroom.environment
     .mockResolvedValueOnce(environment)

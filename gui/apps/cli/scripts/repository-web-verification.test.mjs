@@ -115,3 +115,26 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
   await assert.rejects(invoke("--origin", "https://bapx.in"), /must be a loopback HTTP origin/);
   await assert.rejects(invoke("--live", "--origin", origin), /Usage: bapx-cli repo verify web/);
 });
+
+test("mirrored credential routes keep input and output pulses in their semantic direction", () => {
+  const landing = readFileSync(new URL("../../www/src/recovered-homepage.html", import.meta.url), "utf8");
+  // The left paths start at the lane and end at bapX. The right paths start
+  // at bapX and end at the lane. An input always follows its path forward.
+  for (const side of ["left", "right"]) {
+    const svg = landing.match(new RegExp(`<svg class="credential-connector" data-connector-side="${side}"[^>]*>([\\s\\S]*?)</svg>`))?.[1];
+    assert.ok(svg, side);
+    const routes = svg.split(/(?=<path id="credential-path-)/);
+    for (const route of ["kimi", "pi"]) {
+      const id = `credential-path-${side}-${route}`;
+      const content = routes.find((markup) => markup.startsWith(`<path id="${id}"`));
+      assert.ok(content, id);
+      const pulses = [...content.matchAll(/<circle\b[^>]*data-exchange="(input|output)"[^>]*>[\s\S]*?<animateMotion\b[^>]*keyPoints="([^"]+)"[^>]*><mpath href="#([^"]+)"/g)];
+      assert.equal(pulses.length, 4, id);
+      assert.deepEqual(pulses.map(([, role]) => role), ["input", "output", "input", "output"], id);
+      for (const [, role, direction, pathId] of pulses) {
+        assert.equal(pathId, id);
+        assert.equal(direction, role === "input" ? "0;1;1" : "1;0;0", `${id} ${role}`);
+      }
+    }
+  }
+});
