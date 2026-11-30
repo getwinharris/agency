@@ -262,13 +262,13 @@ export type CloudAutomationResponse = { automations?: CloudAutomation[]; automat
 export type TokenUsageRequest = { providerId: string; threadIds: string[]; threadsSince: number; totalSince: number };
 export type TokenUsageResponse = { total: number; threads: Record<string, number> };
 
-/** A skill on this Mac. `cloud` means every new cloud thread gets it. */
+/** A skill on this Mac. `cloud` is the stored selection, not evidence that it was copied. */
 export interface CloudSkill {
   name: string;
   description: string;
   cloud: boolean;
 }
-/** `auto`: skills added to this Mac later go to the cloud too. `issue`: why the last upload failed.
+/** `auto`: new local skills are selected automatically. `issue`: why the last upload failed.
  *  `leftOut`: dependency and cache folders the last good upload left out, as `skill/folder`. `copiedAt`: when it happened (ms). */
 export interface CloudSkills {
   auto: boolean;
@@ -277,6 +277,8 @@ export interface CloudSkills {
   /** Missing from older servers' answers. */
   leftOut?: string[];
   copiedAt?: number | null;
+  /** This server saves choices locally only. An older server may automatically copy data. */
+  localOnly?: true;
   /** True in dev builds signed into production cloudroom.dev, where skill sync is turned off. */
   devBlocked?: boolean;
 }
@@ -408,7 +410,7 @@ export interface CloudroomArea {
   importMacVariables(names: string[]): Promise<CloudEnvironment>;
   /** This Mac's skills and which of them new cloud threads get. */
   cloudSkills(signal?: AbortSignal): Promise<CloudSkills>;
-  /** Adds or removes skills, or sets whether new skills go to the cloud. Uploads in the background. */
+  /** Saves skill selections or whether to select new skills automatically. Current servers do not upload. */
   setCloudSkills(change: CloudSkillsChange): Promise<CloudSkills>;
   /** CLIs on this Mac that the setup script can install in every cloud sandbox. */
   macClis(signal?: AbortSignal): Promise<{ clis: MacCli[] }>;
@@ -577,7 +579,8 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     macVariables: (signal) => transport.readJson(request("/environment/mac", undefined, signal)) as Promise<{ names: string[] }>,
     importMacVariables: (names) => transport.readJson(request("/environment/mac", { names })) as Promise<CloudEnvironment>,
     cloudSkills: (signal) => transport.readJson(request("/skills", undefined, signal)) as Promise<CloudSkills>,
-    setCloudSkills: (change) => transport.readJson(request("/skills", change)) as Promise<CloudSkills>,
+    // Older servers reject the extra field instead of triggering a copy if a stale view tries to save.
+    setCloudSkills: (change) => transport.readJson(request("/skills", { ...change, localOnly: true })) as Promise<CloudSkills>,
     macClis: (signal) => transport.readJson(request("/clis", undefined, signal)) as Promise<{ clis: MacCli[] }>,
     macMcpServers: (signal) => transport.readJson(request("/mcp", undefined, signal)) as Promise<{ servers: MacMcpServer[] }>,
     setCloudMcp: (change) => transport.readJson(request("/mcp", change)) as Promise<CloudEnvironment>,

@@ -34,7 +34,7 @@ import {
 } from "./sandboxes.js";
 import { cliPlace, reportAgentConnect } from "./setup-telemetry.js";
 import { binding, bindings, stampBindings } from "./store.js";
-import { cloudSkills, copyLogins, importCodexLogin, importPiLogin, macPiSetup, markLogin, setCopyMacLogin, skillInCloud, stopSync } from "./sync.js";
+import { copyLogins, importCodexLogin, importPiLogin, macPiSetup, markLogin, setCopyMacLogin, stopSync } from "./sync.js";
 
 export interface AuthHooks {
   start: () => void;
@@ -191,15 +191,9 @@ export class CloudAccountAuth {
   }
 
   async uploadMacConfig(): Promise<void> {
-    const bound = await this.rt.sandboxes.bindSkillsCopyAccount().catch(() => null);
     if (!await this.rt.sandboxMode() || await this.devProdSyncBlocked()) return;
-    await Promise.all([
-      bound && (async () => {
-        await this.rt.sandboxes.checkSkillsCopyAccount(bound);
-        await this.rt.sandboxes.copyMacConfig(skillInCloud(await cloudSkills(this.rt.host.deps)), false, bound);
-      })().catch((error) => this.rt.host.warn("Skills could not be copied to cloud sandboxes", error)),
-      this.rt.sandboxes.refreshMacMcp().catch((error) => this.rt.host.warn("MCP servers could not be copied to cloud sandboxes", error)),
-    ]);
+    // Legacy skill choices are device-global. Do not turn them into a bundle for whichever account is now active.
+    await this.rt.sandboxes.refreshMacMcp().catch((error) => this.rt.host.warn("MCP servers could not be copied to cloud sandboxes", error));
   }
 
   /** Copies logins both ways when the user allowed it (ADRs 0130, 0175), and the DeepAPI key to this Mac

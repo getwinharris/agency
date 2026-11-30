@@ -1618,21 +1618,21 @@ it.each(["stay", "switch during upload grant", "switch during signed PUT", "rota
         await copying;
         expect(requests).toEqual([upload, put, { ...upload, action: "push", input: { action: "push" } }]);
         expect(JSON.parse(await readFile(copied, "utf8"))).toMatchObject({ userId: a.userId, website: a.website, at: expect.any(Number) });
-        expect(await directory.configCopiedAt()).toEqual(expect.any(Number));
+        expect((await directory.skillsCopyStatus()).copiedAt).toEqual(expect.any(Number));
         // Same local ID on another website cannot see the first website's marker.
         active = { ...a, website: b.website };
-        expect(await directory.configCopiedAt()).toBeNull();
+        expect((await directory.skillsCopyStatus()).copiedAt).toBeNull();
         await writeFile(copied, JSON.stringify({ userId: a.userId, at: 123 }));
         active = a;
-        expect(await directory.configCopiedAt()).toBeNull();
+        expect((await directory.skillsCopyStatus()).copiedAt).toBeNull();
         return;
       }
       await expect(copying).rejects.toThrow("account changed");
       expect(requests).toEqual(mode === "switch during upload grant" ? [upload] : [upload, put]);
       if (mode === "switch during signed PUT") expect(putSignal?.aborted).toBe(true);
       await expect(readFile(copied, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
-      expect(await directory.configCopiedAt()).toBeNull();
-      expect(directory.configIssue).toBeNull();
+      expect((await directory.skillsCopyStatus()).copiedAt).toBeNull();
+      expect((await directory.skillsCopyStatus()).issue).toBeNull();
     } finally {
       vi.unstubAllGlobals();
       if (originalHome === undefined) delete process.env.HOME; else process.env.HOME = originalHome;
@@ -1649,27 +1649,29 @@ it("drops an old queued skills copy before it can request an upload under a new 
   const b = { website: "https://fixture-b.invalid", userId: "b", token: "fake-b" };
   let active = a;
   const directory = new SandboxDirectory(async () => active);
-  const started = Promise.withResolvers<void>();
-  const grant = Promise.withResolvers<Response>();
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  let resolveGrant!: (response: Response) => void;
+  const grant = new Promise<Response>((resolve) => { resolveGrant = resolve; });
   const calls = vi.fn((target: string) => {
     if (target !== a.website + "/api/desktop/config") return Promise.reject(new Error("unexpected synthetic fetch"));
-    started.resolve();
-    return grant.promise;
+    markStarted();
+    return grant;
   });
   vi.stubGlobal("fetch", calls);
   try {
     const scope = await directory.bindSkillsCopyAccount();
     const first = directory.copyMacConfig(() => true, true, scope);
     const firstError = expect(first).rejects.toThrow("account changed");
-    await started.promise;
+    await started;
     const second = directory.copyMacConfig(() => true, true, scope);
     const secondError = expect(second).rejects.toThrow("account changed");
     active = b;
     directory.reset();
-    grant.resolve(Response.json({ url: "https://fixture-objects.invalid/signed" }));
+    resolveGrant(Response.json({ url: "https://fixture-objects.invalid/signed" }));
     await Promise.all([firstError, secondError]);
     expect(calls).toHaveBeenCalledTimes(1);
-    expect(directory.configIssue).toBeNull();
+    expect((await directory.skillsCopyStatus()).issue).toBeNull();
   } finally {
     vi.unstubAllGlobals();
     if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
@@ -1694,7 +1696,7 @@ it("blocks Cloud skills copy in development against production before any fetch"
   }
 });
 
-it("rejects the retired skill claim while preserving the authenticated legacy settings route", async () => {
+it("rejects the retired skill claim and only saves local choices for the authenticated legacy settings route", async () => {
   const home = await mkdtemp(join(tmpdir(), "cloudroom-skills-route-"));
   const originalHome = process.env.HOME;
   process.env.HOME = home;
@@ -1711,17 +1713,19 @@ it("rejects the retired skill claim while preserving the authenticated legacy se
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value),
   });
   try {
+    await mkdir(join(home, ".agents/skills/fixture-skill"), { recursive: true });
+    await writeFile(join(home, ".agents/skills/fixture-skill/SKILL.md"), "---\nname: fixture-skill\ndescription: Fixture skill\n---\nFixture only\n");
     expect((await change({ claim: true })).status).toBe(400);
     expect(copy).not.toHaveBeenCalled();
-    const updated = await change({ names: ["fixture-skill"], cloud: false });
+    const updated = await change({ names: ["fixture-skill"], cloud: false, localOnly: true });
     expect(updated.status).toBe(200);
-    expect(await updated.json()).not.toHaveProperty("owner");
-    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.any(Function), true, expect.objectContaining({
-      signal: expect.any(AbortSignal), exactToken: true,
-    }));
+    const selection = await updated.json();
+    expect(selection).toMatchObject({ localOnly: true, skills: [{ name: "fixture-skill", cloud: false }] });
+    expect(selection).not.toHaveProperty("owner");
+    expect(await (await harness.app.request(endpoint)).json()).toMatchObject({ skills: [{ name: "fixture-skill", cloud: false }] });
     account.mockResolvedValueOnce(null);
     expect((await change({ auto: true })).status).toBe(409);
-    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copy).not.toHaveBeenCalled();
     expect(outbound).not.toHaveBeenCalled();
   } finally {
     service.stop();
@@ -1729,6 +1733,51 @@ it("rejects the retired skill claim while preserving the authenticated legacy se
     copy.mockRestore();
     vi.unstubAllGlobals();
     await harness.cleanup();
+    if (originalHome === undefined) delete process.env.HOME; else process.env.HOME = originalHome;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.each(["website", "credential"] as const)("never carries copy throttling or deduplication to a same-ID session with a new %s", async (dimension) => {
+  const home = await mkdtemp(join(tmpdir(), "cloudroom-skills-scope-"));
+  const originalHome = process.env.HOME;
+  process.env.HOME = home;
+  const a = { website: "https://fixture-a.invalid", userId: "same-id", token: "fake-old" };
+  const b = dimension === "website"
+    ? { ...a, website: "https://fixture-b.invalid" }
+    : { ...a, token: "fake-new" };
+  let active = a;
+  const directory = new SandboxDirectory(async () => active);
+  const url = "https://fixture-objects.invalid/signed";
+  const grants: [string, string | null][] = [];
+  vi.stubGlobal("fetch", vi.fn(async (target: string, init: RequestInit) => {
+    if (target === url) return new Response(null, { status: 200 });
+    if (target !== active.website + "/api/desktop/config") throw new Error("unexpected synthetic fetch target");
+    const input = JSON.parse(String(init.body)) as { action: string };
+    if (input.action === "upload") {
+      grants.push([target, new Headers(init.headers).get("authorization")]);
+      return Response.json({ url });
+    }
+    return active === a ? Response.json({ error: "Fixture push refusal" }, { status: 503 }) : Response.json({ ok: true });
+  }));
+  try {
+    const skill = join(home, ".agents/skills/demo");
+    await mkdir(join(skill, "node_modules"), { recursive: true });
+    await writeFile(join(skill, "SKILL.md"), "---\nname: demo\ndescription: Demo skill\n---\nFixture only\n");
+    await expect(directory.copyMacConfig(() => true, true)).rejects.toThrow("Fixture push refusal");
+    expect(await directory.skillsCopyStatus()).toMatchObject({
+      issue: expect.stringContaining("Fixture push refusal"), leftOut: ["demo/node_modules"],
+    });
+    active = b; // Deliberately no reset: identity, not just the usual reset signal, must guard the marks.
+    expect(await directory.skillsCopyStatus()).toEqual({ issue: null, leftOut: [], copiedAt: null });
+    await directory.copyMacConfig(() => true);
+    const auth = (token: string) => `Basic ${Buffer.from(`same-id:${token}`).toString("base64")}`;
+    expect(grants).toEqual([
+      [a.website + "/api/desktop/config", auth(a.token)],
+      [b.website + "/api/desktop/config", auth(b.token)],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
     if (originalHome === undefined) delete process.env.HOME; else process.env.HOME = originalHome;
     await rm(home, { recursive: true, force: true });
   }

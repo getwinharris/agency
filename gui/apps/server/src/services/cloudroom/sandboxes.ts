@@ -59,6 +59,11 @@ const awakeSchema = z.object({
 export type SandboxAccount = { website: string; userId: string; token: string };
 type AccountRequest = { account: SandboxAccount; signal: AbortSignal; exactToken?: true };
 type SkillsCopyAccount = AccountRequest & { exactToken: true };
+type SkillsCopyMarks = { key: string | null; at: number; digest: string; issue: string | null; leftOut: string[] };
+// This key stays in memory. A website or credential rotation is a fresh binding, even if the account ID is unchanged.
+const skillsCopyKey = ({ website, userId, token }: SandboxAccount): string =>
+  createHash("sha256").update(JSON.stringify([website, userId, token])).digest("hex");
+const emptySkillsCopyMarks = (key: string | null = null): SkillsCopyMarks => ({ key, at: 0, digest: "", issue: null, leftOut: [] });
 const ACCOUNT_CHANGED = "The Cloudroom account changed. Try again.";
 /** Throws when a reset aborted `signal`; a caller's own timeout is left to fail as before. */
 const cancelled = (signal: AbortSignal) => { if (signal.reason instanceof CloudroomError) throw signal.reason; };
@@ -1600,10 +1605,7 @@ export class SandboxDirectory {
     this.copiedAt = 0;
     this.pulledAt = 0;
     cloudClaude = null;
-    this.configAt = 0;
-    this.configDigest = "";
-    this.configIssue = null;
-    this.configLeftOut = [];
+    this.configMarks = emptySkillsCopyMarks();
     // The next sign-in asks again whether the website lists threads, instead of keeping an old "no" for an hour.
     this.threadsSupport = null;
     this.threadsFailed = 0;
@@ -2164,13 +2166,8 @@ export class SandboxDirectory {
     return z.object({ value: z.string().nullable() }).parse(await this.call({ action: "get", name }, "logins", only)).value;
   }
 
-  private configAt = 0;
-  private configDigest = "";
+  private configMarks = emptySkillsCopyMarks();
   private configRun: Promise<unknown> = Promise.resolve();
-  /** Why the last skills upload failed, until one succeeds. */
-  configIssue: string | null = null;
-  /** Dependency and cache folders the last good upload left out, as `skill/folder`. */
-  configLeftOut: string[] = [];
   /** Capture once, before reading skill choices or waiting in the upload queue. */
   async bindSkillsCopyAccount(): Promise<SkillsCopyAccount> {
     const bound = await this.bind();
@@ -2189,20 +2186,28 @@ export class SandboxDirectory {
     this.assertConfigAllowed(bound.account.website);
   }
 
-  /** When this computer last copied skills and instructions to this account. A legacy marker without
-   *  a website cannot identify the receiving account and is not displayed until a verified copy. */
-  async configCopiedAt(): Promise<number | null> {
-    if (!this.copiedFile) return null;
-    const signal = this.session.signal;
-    const [account, saved] = await Promise.all([
-      this.account().catch(() => null),
-      readFile(this.copiedFile, "utf8").then(text => z.object({ userId: z.string(), website: z.string(), at: z.number() }).parse(JSON.parse(text))).catch(() => null),
-    ]);
-    if (signal.aborted || !saved || !account || saved.userId !== account.userId || saved.website !== account.website) return null;
-    return saved.at;
+  /** No other binding inherits a copy warning or exclusions. The optional historical marker identifies
+   *  the receiving website and account, not a credential, and is unverified if its website is missing. */
+  async skillsCopyStatus(): Promise<{ copiedAt: number | null; issue: string | null; leftOut: string[] }> {
+    const empty = { copiedAt: null, issue: null, leftOut: [] };
+    const scope = await this.bind().catch(() => null);
+    if (!scope) return empty;
+    const saved = this.copiedFile ? await readFile(this.copiedFile, "utf8")
+      .then(text => z.object({ userId: z.string(), website: z.string(), at: z.number() }).parse(JSON.parse(text)))
+      .catch(() => null) : null;
+    try {
+      check({ ...scope, exactToken: true }, await this.account());
+    } catch { return empty; }
+    const { website, userId } = scope.account;
+    const marks = skillsCopyKey(scope.account) === this.configMarks.key ? this.configMarks : emptySkillsCopyMarks();
+    return {
+      copiedAt: saved && saved.userId === userId && saved.website === website ? saved.at : null,
+      issue: marks.issue,
+      leftOut: [...marks.leftOut],
+    };
   }
 
-  /** Legacy upload of selected skills and instructions, then a push to awake sandboxes of the same account. */
+  /** Account-bound legacy transfer, retained for verification. No Settings or background hook starts this while copying is paused. */
   async copyMacConfig(inCloud: (name: string) => boolean, force = false, only?: SkillsCopyAccount): Promise<void> {
     const bound = only ?? await this.bindSkillsCopyAccount();
     // One upload at a time, so an older skill choice never lands after a newer one.
@@ -2211,7 +2216,9 @@ export class SandboxDirectory {
       try {
         await this.checkSkillsCopyAccount(bound);
         bound.signal.throwIfAborted();
-        this.configIssue = error instanceof Error ? error.message : String(error);
+        if (this.configMarks.key === skillsCopyKey(bound.account)) {
+          this.configMarks.issue = error instanceof Error ? error.message : String(error);
+        }
       } catch {}
       throw error;
     });
@@ -2223,8 +2230,11 @@ export class SandboxDirectory {
     const current = () => this.checkSkillsCopyAccount(bound);
     await current();
     bound.signal.throwIfAborted();
-    if (!force && Date.now() - this.configAt < RECHECK_MS) return;
-    this.configAt = Date.now();
+    const key = skillsCopyKey(bound.account);
+    if (this.configMarks.key !== key) this.configMarks = emptySkillsCopyMarks(key);
+    const marks = this.configMarks;
+    if (!force && Date.now() - marks.at < RECHECK_MS) return;
+    marks.at = Date.now();
     const home = homedir();
     const collect = async () => {
       const instructionPaths = (await Promise.all(
@@ -2290,7 +2300,7 @@ export class SandboxDirectory {
       if (!force) {
         await current();
         bound.signal.throwIfAborted();
-        this.configIssue = null;
+        marks.issue = null;
         return;
       }
     }
@@ -2328,11 +2338,11 @@ export class SandboxDirectory {
     const leftOut = fallbackReason ? [] : [...new Set(picked.keptSkills.flatMap(entry => entry.leftOut.map(name => `${entry.name}/${name}`)))];
     await current();
     bound.signal.throwIfAborted();
-    const prevIssue = this.configIssue;
+    const prevIssue = marks.issue;
     const digest = contentDigest(tar);
-    if (digest === this.configDigest) {
-      this.configIssue = issue;
-      this.configLeftOut = leftOut;
+    if (digest === marks.digest) {
+      marks.issue = issue;
+      marks.leftOut = leftOut;
       if (issue && issue !== prevIssue) throw new CloudroomError(issue);
       return;
     }
@@ -2350,9 +2360,9 @@ export class SandboxDirectory {
     await current();
     bound.signal.throwIfAborted();
     if (!response.ok) throw new CloudroomError(`Your skills could not be copied to cloud sandboxes (HTTP ${response.status}).`);
-    this.configDigest = digest;
-    this.configIssue = issue;
-    this.configLeftOut = leftOut;
+    marks.digest = digest;
+    marks.issue = issue;
+    marks.leftOut = leftOut;
     if (this.copiedFile) {
       const { userId, website } = bound.account;
       const file = this.copiedFile, temp = `${file}.${randomUUID()}.tmp`;

@@ -510,7 +510,7 @@ function SkillsCard({ accountId }: { accountId: string }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const here = useThisComputer();
-  // Refreshes, so skills added on this Mac and background upload problems show up.
+  // Refreshes when the local catalog or settings change.
   const skillsKey = [...SKILLS_KEY, accountId];
   const skills = useQuery({ queryKey: skillsKey, queryFn: ({ signal }) => sdk.cloudroom.cloudSkills(signal), refetchInterval: 15_000, retry: false });
   const change = useMutation({
@@ -519,9 +519,10 @@ function SkillsCard({ accountId }: { accountId: string }) {
   });
   const data = skills.data;
   const all = data?.skills ?? [];
-  // An older server's answer, still in the phone app's offline cache, has neither field.
   const leftOut = data?.leftOut ?? [];
   const devBlocked = data?.devBlocked === true;
+  // An older server may upload on save. Do not call it without the local-only contract.
+  const readOnly = devBlocked || data?.localOnly !== true;
   const query = search.trim().toLowerCase();
   const shown = query ? all.filter((skill) => skill.name.includes(query) || skill.description.toLowerCase().includes(query)) : all;
   const set = (cloud: boolean) => {
@@ -532,7 +533,7 @@ function SkillsCard({ accountId }: { accountId: string }) {
     <Card
       icon="Brain"
       title="Skills"
-      description="Click a skill to add it to or remove it from every new cloud thread."
+      description="Choose skills on this computer. These choices do not update your Cloudroom threads."
       action={
         all.length > 0 && (
           <div className="relative w-56 shrink-0">
@@ -554,11 +555,13 @@ function SkillsCard({ accountId }: { accountId: string }) {
         </p>
       ) : (
         <>
-          {devBlocked && (
-            <p className="border-t border-border bg-surface-recessed/60 px-4 py-2.5 text-xs text-subtle-foreground">
-              Dev build — skill sync to production cloudroom.dev is off. Run against a local website or set <code>CLOUDROOM_DEV_SYNC=1</code> to enable.
-            </p>
-          )}
+          <p role="status" className="border-t border-border bg-surface-recessed/60 px-4 py-2.5 text-xs text-subtle-foreground">
+            {devBlocked
+              ? "Dev build: Cloudroom production sync is blocked and these settings are read-only."
+              : data.localOnly !== true
+                ? "This server may copy skills when saving, so choices are read-only until it is updated."
+                : "Cloud skill copying is paused. Choices are saved only on this computer."}
+          </p>
           {!all.length ? (
             <p className="border-t border-border px-4 py-3 text-xs text-subtle-foreground">
               No skills on {here} yet. Add them to <code>~/.agents/skills</code>.
@@ -573,10 +576,10 @@ function SkillsCard({ accountId }: { accountId: string }) {
                       type="button"
                       title={skill.description || undefined}
                       aria-pressed={skill.cloud}
-                      disabled={change.isPending || devBlocked}
+                      disabled={change.isPending || readOnly}
                       onClick={() => change.mutate({ names: [skill.name], cloud: !skill.cloud })}
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-xs transition-colors ${
-                        devBlocked ? "disabled:cursor-not-allowed disabled:opacity-60" : "disabled:cursor-wait"
+                        readOnly ? "disabled:cursor-not-allowed disabled:opacity-60" : "disabled:cursor-wait"
                       } ${
                         skill.cloud
                           ? "border-primary/40 bg-primary/15 text-primary-text hover:bg-primary/25"
@@ -594,17 +597,17 @@ function SkillsCard({ accountId }: { accountId: string }) {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-recessed/40 px-4 py-2">
                 <label className="flex items-center gap-2 text-xs text-subtle-foreground">
-                  <Switch checked={data.auto} disabled={change.isPending || devBlocked} onCheckedChange={(auto) => change.mutate({ auto })} />
-                  New skills go to the cloud automatically
+                  <Switch checked={data.auto} disabled={change.isPending || readOnly} onCheckedChange={(auto) => change.mutate({ auto })} />
+                  Select new local skills automatically
                 </label>
                 <div className="flex items-center gap-1">
                   <span className="mr-1 text-xs text-subtle-foreground">
-                    {all.filter((skill) => skill.cloud).length} of {all.length} in cloud
+                    {all.filter((skill) => skill.cloud).length} of {all.length} selected
                   </span>
-                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || devBlocked || shown.every((skill) => skill.cloud)} onClick={() => set(true)}>
+                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || readOnly || shown.every((skill) => skill.cloud)} onClick={() => set(true)}>
                     Select all
                   </Button>
-                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || devBlocked || shown.every((skill) => !skill.cloud)} onClick={() => set(false)}>
+                  <Button size="sm" variant="ghost" className="text-subtle-foreground" disabled={change.isPending || readOnly || shown.every((skill) => !skill.cloud)} onClick={() => set(false)}>
                     Clear
                   </Button>
                 </div>

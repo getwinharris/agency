@@ -278,7 +278,7 @@ it("ignores obsolete ownership and keeps a late legacy skill response in its ver
   const skillsA = ["cloudroom-cloud-skills", accountA.id];
   const skillsB = ["cloudroom-cloud-skills", accountB.id];
   const skill = (name: string, cloud = false): CloudSkills => ({
-    auto: false, issue: null, skills: [{ name, cloud, description: "Local fixture skill" }],
+    auto: false, issue: null, localOnly: true, skills: [{ name, cloud, description: "Local fixture skill" }],
   });
   const aOriginal = skill("account-a-skill");
   const aUpdated = skill("account-a-skill", true);
@@ -297,6 +297,7 @@ it("ignores obsolete ownership and keeps a late legacy skill response in its ver
   const aButton = await screen.findByRole("button", { name: "account-a-skill" });
   expect(screen.queryByText(/Retired computer/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Use this computer" })).toBeNull();
+  expect(screen.getByText("Cloud skill copying is paused. Choices are saved only on this computer.")).toBeTruthy();
   fireEvent.click(aButton);
   await waitFor(() => expect(mocks.cloudroom.setCloudSkills).toHaveBeenCalledExactlyOnceWith({
     names: ["account-a-skill"], cloud: true,
@@ -320,15 +321,30 @@ it("ignores obsolete ownership and keeps a late legacy skill response in its ver
 it("keeps legacy skill controls disabled when dev sync targets production", async () => {
   mocks.connection.mockResolvedValue(response(vendor()));
   mocks.cloudroom.cloudSkills.mockResolvedValue({
-    auto: false, issue: null, devBlocked: true,
+    auto: false, issue: null, localOnly: true, devBlocked: true,
     skills: [{ name: "blocked-fixture-skill", cloud: false, description: "Fixture" }],
   } satisfies CloudSkills);
   show();
 
   const skillButton = await screen.findByRole("button", { name: "blocked-fixture-skill" }) as HTMLButtonElement;
   expect(skillButton.disabled).toBe(true);
-  expect(screen.getByRole("switch", { name: "New skills go to the cloud automatically" }).getAttribute("disabled")).not.toBeNull();
-  expect(screen.getByText(/Dev build.*skill sync to production/)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Select new local skills automatically" }).getAttribute("disabled")).not.toBeNull();
+  expect(screen.getByText(/Dev build: Cloudroom production sync is blocked/)).toBeTruthy();
+  fireEvent.click(skillButton);
+  expect(mocks.cloudroom.setCloudSkills).not.toHaveBeenCalled();
+});
+
+it("does not send skill edits to an older server that may still upload on save", async () => {
+  mocks.connection.mockResolvedValue(response(vendor()));
+  mocks.cloudroom.cloudSkills.mockResolvedValue({
+    auto: true, issue: null,
+    skills: [{ name: "older-server-skill", cloud: true, description: "Fixture" }],
+  } satisfies CloudSkills);
+  show();
+
+  const skillButton = await screen.findByRole("button", { name: "older-server-skill" }) as HTMLButtonElement;
+  expect(skillButton.disabled).toBe(true);
+  expect(screen.getByText(/choices are read-only until it is updated/)).toBeTruthy();
   fireEvent.click(skillButton);
   expect(mocks.cloudroom.setCloudSkills).not.toHaveBeenCalled();
 });
