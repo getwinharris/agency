@@ -10,9 +10,11 @@ function visibleSectionTitles(): string[] {
   return readdirSync(settingsDir)
     .filter((file) => file.endsWith(".tsx") && !/\.(test|stories)\./.test(file))
     .flatMap((file) =>
-      [...readFileSync(new URL(file, settingsDir), "utf8").matchAll(SECTION_TITLE)].map(
-        (match) => match[1]!,
-      ),
+      [
+        ...readFileSync(new URL(file, settingsDir), "utf8").matchAll(
+          SECTION_TITLE,
+        ),
+      ].map((match) => match[1]!),
     );
 }
 
@@ -28,15 +30,27 @@ describe("searchSettings", () => {
     const titles = visibleSectionTitles();
     expect(titles.length).toBeGreaterThan(20);
     const missing = titles.filter(
-      (title) => !searchSettings(title, state).some((result) => result.label === title),
+      (title) =>
+        !searchSettings(title, state).some((result) => result.label === title),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("finds both bapX Cloud and Private Core on the existing Cloud environment page", () => {
+    for (const label of ["bapX Agent Cloud", "Private Core"]) {
+      const result = searchSettings(label, state).find(
+        (entry) => entry.label === label,
+      );
+      expect(result?.to).toBe("/settings/cloud-environment");
+    }
   });
 
   it("leaves out DeepAPI when its section is hidden", () => {
     const hidden = { ...state, deepapiShown: false };
     expect(searchSettings("deepapi", hidden)).toEqual([]);
-    const labels = searchSettings("credits", hidden).map((result) => result.label);
+    const labels = searchSettings("credits", hidden).map(
+      (result) => result.label,
+    );
     expect(labels).toContain("Cloud Credits");
     expect(labels).not.toContain("Pay with Cloud Credits");
   });

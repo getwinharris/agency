@@ -221,6 +221,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
   Managed Cloud. [Project skills](configuration.md#bapx-enterprise-workflow-skill)
   · [Source skill #153](https://github.com/getwinharris/agency/issues/153)
 
+- **Desktop Cloud environment.** Settings separates upcoming bapX Agent Cloud, Private Core readiness, and inherited Cloudroom account controls. This is not Cloud activation; packaged desktop availability is pending. [#154](https://github.com/getwinharris/agency/issues/154)
+
 - **Local project inventory.** `bapx-cli project inventory` (also `room-cli`) generates and checks a tracked-path map and index inside a local Git checkout. Public package availability and Enterprise aggregation are not verified. [Command reference](cli-guide-and-skill.md#local-project-inventory)
 
 - **Ego browser skill.** The app skill catalog prefers the @ego integration for browser work. Packaged availability awaits platform release checks.
