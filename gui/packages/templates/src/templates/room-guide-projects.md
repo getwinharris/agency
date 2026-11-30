@@ -36,6 +36,21 @@ A project maps to a code repository. All threads belong to a project.
                                                 including archived ones
     --yes                                 Skip confirmation
 
+Local project inventory (from inside a Git checkout):
+
+  bapx-cli project inventory generate          Write .agents/map.mmd and .agents/index.json
+  bapx-cli project inventory check             Fail if either generated file is missing or stale
+  bapx-cli project inventory map               Print the Mermaid directory map
+  bapx-cli project inventory index             Print the JSON index
+  room-cli project inventory <operation>       Compatibility alias for the same commands
+
+  Uses the Git repository enclosing the current directory, even when nested.
+  Includes approved tracked source filenames and known source manifests, never
+  file contents. Untracked files, hidden/private or credential-named paths, and
+  symlinks are excluded. Existing handwritten reports are not overwritten.
+  No app connection is needed; this is not a dependency graph or an Enterprise
+  inventory. The Agency checkout's own `bapx-cli repo inventory` is separate.
+
 Discovery:
 
   room-cli project branches <id> --host <id>   List branches for a machine source
