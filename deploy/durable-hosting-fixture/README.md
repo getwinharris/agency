@@ -6,7 +6,7 @@ hosting or Loops service. It complements the existing containerized
 plumbing; this fixture exercises restart boundaries against a deterministic
 HTML artifact and a separate local SQLite-backed provider simulator.
 
-Run with Node 24 on Linux:
+Run on Linux using the Node version in `gui/.nvmrc` (Node 22 in CI). The current Node 24 also works:
 
 ```sh
 node --test deploy/durable-hosting-fixture/recovery.test.mjs
