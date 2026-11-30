@@ -38,7 +38,9 @@ use tokio::{
 };
 use tokio_stream::wrappers::ReceiverStream;
 
+mod pick;
 mod transfer;
+pub(crate) use pick::Stream as PickStream;
 
 pub(crate) const SOCKET: &str = "/run/cloudroom/mac.sock";
 /// Raw bytes per stdin, stdout, or stderr. Hex doubles this on the wire.
@@ -64,6 +66,8 @@ const STALE: &str = "Mac not responding: the paired Mac is connected but didn't 
 const LOST: &str = "The Mac app restarted while this command was running, so its output is lost. It may have finished: check its effects before running it again.";
 /// Core keeps jobs in memory, so a Core restart (update, crash, sandbox wake) forgets them (#1952).
 const RESTARTED: &str = "Cloudroom restarted in this sandbox after this command started, so its result is lost. It may have run, fully or in part: check its effects before running it again.";
+/// Windows hides the app's computer use (docs/scopes/windows.md), so its `room-cli` only says "unknown command" (#2783).
+const NO_WINDOWS_COMPUTER_USE: &str = "Computer use unavailable: the user's computer runs Windows, where Cloudroom has no desktop control. room-cli mac run, pull, and push still work there. Continue without it; tell the user only if the task needs their own apps.";
 /// The helper connection changed while this command waited for it to confirm the command.
 const RECONNECTED: &str = "Mac unavailable: the connection to the Mac restarted while this command was starting. Run it again.";
 /// How long room-cli waits for a read Core answers from what it knows (`status`): under Codex's 10 s command
@@ -91,6 +95,9 @@ pub struct Run {
     /// A `push`: the helper builds its own unpack from this and ignores `command` (#222).
     #[serde(default)]
     copy: Option<Copy>,
+    /// A `mac computer-use` call, refused at once when the paired computer runs Windows (#2783).
+    #[serde(default)]
+    computer_use: bool,
 }
 /// What a `push` copies, for the Mac helper's own unpack: the item's `name`, its place as typed (`to`), and the Mac
 /// temp folder holding a copy over 16 MiB (`staged`). The helper places only that item, so a sandbox's archive can't
@@ -200,6 +207,8 @@ pub struct Mac {
     waiting: AtomicUsize,
     /// When the last one ended: a big copy's next piece, or a retry, starts a moment later (`GRACE`).
     ended: Mutex<Option<Instant>>,
+    /// The user's computers that could run commands here, and their pick in the chat (#232).
+    pub(crate) pick: pick::Picks,
 }
 impl Default for Mac {
     fn default() -> Self {
@@ -222,6 +231,7 @@ impl Default for Mac {
             last_ran: Mutex::default(),
             waiting: AtomicUsize::default(),
             ended: Mutex::default(),
+            pick: pick::Picks::default(),
         }
     }
 }
@@ -507,6 +517,7 @@ pub fn routes() -> Router<Arc<Manager>> {
             post(report).layer(DefaultBodyLimit::max(BODY)),
         )
         .route("/v1/mac/jobs/{id}/stdin", get(job_stdin))
+        .merge(pick::routes())
         .route(
             "/v1/vm/run",
             post(vm_run).layer(DefaultBodyLimit::max(BODY)),
@@ -547,6 +558,8 @@ async fn stream(
         !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
     });
     let device = input.device;
+    // Only helpers with Mac access on ask for jobs, so this computer could run this sandbox's commands (#232).
+    m.mac.pick.seen(&device, name, input.os.as_deref());
     // Attached with the registry locked, so `release_for` sees this stream or the stream sees the release (#608).
     let attached = m.previews.while_paired(&device, || {
         *m.mac.kept_out.lock().unwrap() = None;
@@ -733,11 +746,14 @@ fn naming(m: &Manager, message: String) -> String {
 }
 type Events = mpsc::Sender<std::result::Result<Event, Infallible>>;
 /// The connected helper: generation, device, boot, fetch, and its job stream. A new thread or a dropped helper gets
-/// up to 30 s for it to connect; otherwise None at once.
-async fn attach(mac: &Mac) -> Option<(u64, String, Option<String>, bool, Events)> {
+/// up to 30 s for it to connect, a computer the user just picked `at_least` that; otherwise None at once.
+async fn attach(
+    mac: &Mac,
+    at_least: Duration,
+) -> Option<(u64, String, Option<String>, bool, Events)> {
     let mut changed = mac.changed.subscribe();
     let fresh = mac.since.lock().unwrap().elapsed() < FRESH;
-    let wait = Instant::now() + if fresh { ATTACH } else { Duration::ZERO };
+    let wait = Instant::now() + at_least.max(if fresh { ATTACH } else { Duration::ZERO });
     loop {
         if let Some(h) = mac.helper.lock().unwrap().as_ref() {
             return Some((
@@ -773,10 +789,17 @@ async fn local_run(
             "This sandbox is going to sleep, so the command did not run. Try again.",
         ));
     };
+    // Two or more computers could run it: the user picks one in the chat (#232).
+    let picked = pick::choose(&m, peer, &run).await?.unwrap_or_default();
     let mut changed = mac.changed.subscribe();
-    let Some((generation, device, boot, fetch, events)) = attach(mac).await else {
+    let Some((generation, device, boot, fetch, events)) = attach(mac, picked).await else {
         return Err(refused(&m, started));
     };
+    // After attach, so a Windows helper still connecting is caught and an offline one gets the usual refusal (#2783).
+    let os = mac.os.lock().unwrap().clone();
+    if run.computer_use && os.is_some_and(|(d, os)| d == device && os == "windows") {
+        return Err(conflict(NO_WINDOWS_COMPUTER_USE));
+    }
     let id = mac.job_id();
     {
         let mut jobs = mac.jobs.lock().unwrap();
@@ -922,7 +945,7 @@ async fn local_status(
     local_auth(&m, peer)?;
     let mac = &m.mac;
     let mut changed = mac.changed.subscribe();
-    let connected = match attach(mac).await {
+    let connected = match attach(mac, Duration::ZERO).await {
         Some((generation, _, _, true, events)) => {
             let asked = Instant::now();
             let id = mac.job_id();
@@ -968,13 +991,18 @@ async fn local_status(
     } else {
         json!({"connected":false,"reason":naming(&m, mac.unavailable()),"mac":name})
     };
-    // Which system the paired computer's helper said it runs: Windows runs commands in Git Bash, with only Off and
-    // Full access (#958). Omitted while unknown, or for a computer that is no longer paired.
-    let os = mac.os.lock().unwrap().clone();
-    if let Some((_, os)) = os.filter(|(device, _)| m.previews.paired(device)) {
+    // Windows runs commands in Git Bash, with only Off and Full access (#958).
+    if let Some(os) = paired_os(&m) {
         status["os"] = json!(os);
     }
     Ok(Json(status))
+}
+
+/// Which system the paired computer's helper said it runs. None while unknown, or for a computer no longer paired.
+fn paired_os(m: &Manager) -> Option<String> {
+    let os = m.mac.os.lock().unwrap().clone();
+    os.filter(|(device, _)| m.previews.paired(device))
+        .map(|(_, os)| os)
 }
 
 /// Every route on the agent socket. Two modules using the same method and path panic here, which a test catches.
@@ -1244,6 +1272,7 @@ bapx-cli mac push VM_PATH [MAC_PATH]
 bapx-cli mac result JOB
 bapx-cli mac status
 bapx-cli mac computer-use status | tools [TOOL] | call TOOL ['JSON'] [--purpose WHY]
+(computer-use: macOS and Linux only; Windows has no desktop control.)
 Runs on the user's paired Mac as the user, in their home folder by default.
 Flags go before COMMAND: bapx-cli mac run --cwd DIR 'COMMAND'. Later words,
 flags included, go to COMMAND. DIR is relative to their home folder, or absolute.
@@ -1353,7 +1382,7 @@ async fn computer_use(socket: &str, args: &[String]) -> io::Result<i32> {
         "{APP_CLI} echo {mark}; ROOM_THREAD_ID={thread} \"$c\" computer-use {}",
         words.join(" ")
     );
-    let body = json!({"command":command,"stdin":"","cwd":null,"write":true});
+    let body = json!({"command":command,"stdin":"","cwd":null,"write":true,"computer_use":true});
     let mut value = request(socket, "POST", "/jobs", Some(body)).await?;
     if value["state"] == "done"
         && let Some(stdout) = value["stdout"].as_str().and_then(unhex)
