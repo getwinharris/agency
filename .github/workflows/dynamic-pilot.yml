@@ -5,8 +5,11 @@ on:
     paths:
       - 'deploy/app-sample/**'
       - 'deploy/dynamic-pilot/**'
+      - 'deploy/durable-hosting-fixture/**'
       - 'starters/app-admin/**'
       - '.github/workflows/dynamic-pilot.yml'
+  push:
+    branches: ['bapx/162-durable-hosting-fixture']
   workflow_dispatch:
 
 permissions:
@@ -14,6 +17,7 @@ permissions:
 
 jobs:
   dynamic-pilot:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -22,3 +26,19 @@ jobs:
           persist-credentials: false
       - run: git fetch --no-tags --depth=1 origin b5b01577d2991698f0ddac5d750ff23698b33a1a
       - run: bash deploy/dynamic-pilot/verify.sh "$GITHUB_SHA"
+  durable-hosting-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: gui/.nvmrc
+      - name: Verify crash recovery and real browser rendering
+        run: |
+          set -euo pipefail
+          export BAPX_FIXTURE_CHROME="$(command -v google-chrome)"
+          test -x "$BAPX_FIXTURE_CHROME"
+          node --test deploy/durable-hosting-fixture/recovery.test.mjs
