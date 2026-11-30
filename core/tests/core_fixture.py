@@ -1266,26 +1266,47 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(self.status()["queue_paused"])
         self.assertEqual(self.status()["queue"], ["relay_report"])
 
-    def test_a_parent_tell_restarts_a_child_the_parent_stopped_but_never_one_the_user_did(self):
-        # #485, #602, #768: a tell to a child its parent had stopped only queued, paused for good.
+    def test_a_parent_tell_waits_after_either_stop_until_explicit_resume(self):
         self.seed(); self.start(); self.ready()
-        relay = lambda key, action="tell": self.service.request("POST", "/v1/sessions/cr_seed/relay", {"request_id": key, "action": action, **({"text": "hello"} if action == "tell" else {})})
-        stop = lambda key: self.service.request("POST", "/v1/sessions/cr_seed/stop", {"request_id": key}, 202)
-        relay("relay_stop", "stop")
-        self.wait(lambda: self.status()["queue_paused"], "parent's stop")
-        relay("relay_go")
-        self.wait(lambda: self.status()["receipts"].get("relay_go", {}).get("state") == "completed", "tell after the parent's stop")
-        self.assertFalse(self.status()["queue_paused"])
-        # The user's Stop sticks, also one after the parent's.
-        for steps in [["user_stop"], ["relay_stop2", "user_stop2"]]:
-            for key in steps:
-                relay(key, "stop") if key.startswith("relay_") else stop(key)
-            self.wait(lambda: self.status()["queue_paused"], "stopped")
-            tell = f"relay_wait_{len(steps)}"
-            self.assertTrue(relay(tell)["paused"], steps)
-            self.assertEqual(self.status()["queue"], [tell])
-            self.service.request("POST", "/v1/sessions/cr_seed/resume", {"request_id": f"resume_{len(steps)}"}, 202)
-            self.wait(lambda: self.status()["receipts"][tell]["state"] == "completed", "user's resume")
+        session = "/v1/sessions/cr_seed"
+        audit = self.repo / (self.native + ".requests")
+        def sent():
+            return audit.read_text().splitlines() if audit.exists() else []
+
+        cases = [
+            ("parent", True, [("relay", "relay_stop")]),
+            ("user", False, [("stop", "196b79cf-ad81-45fc-8805-c7f50cbef4a0")]),
+            ("parent_then_user", False, [
+                ("relay", "relay_stop2"), ("stop", "458738e8-bd1d-4260-ab45-f8268b1fcfc3"),
+            ]),
+        ]
+        for name, agent_paused, stops in cases:
+            with self.subTest(case=name):
+                for route, key in stops:
+                    if route == "relay":
+                        self.service.request("POST", session + "/relay", {"request_id": key, "action": "stop"})
+                    else:
+                        self.service.request("POST", session + "/stop", {"request_id": key}, 202)
+                    self.wait(lambda: self.status()["receipts"][key]["state"] == "completed", "accepted Stop")
+                self.assertTrue(self.status()["queue_paused"])
+                self.assertEqual(self.status()["agent_paused"], agent_paused)
+                before = sent()
+                tell = f"relay_wait_{name}"
+                payload = {"request_id": tell, "action": "tell", "text": "hello"}
+                self.assertTrue(self.service.request("POST", session + "/relay", payload)["paused"])
+                self.assertTrue(self.service.request("POST", session + "/relay", payload)["repeat"])
+                paused = self.status()
+                self.assertTrue(paused["queue_paused"])
+                self.assertEqual(paused["queue"], [tell])
+                self.assertEqual(paused["receipts"][tell]["state"], "accepted")
+                self.assertNotIn(f"{tell}_wake", paused["receipts"])
+                self.assertEqual(sent(), before, "a tell executed before explicit Resume")
+
+                self.service.request("POST", session + "/resume", {"request_id": f"resume_{name}"}, 202)
+                self.wait(lambda: self.status()["receipts"][tell]["state"] == "completed", "user's Resume")
+                self.assertFalse(self.status()["queue_paused"])
+                self.assertEqual(self.status()["queue"], [])
+                self.assertEqual(sent(), before + [tell])
 
     def test_a_parent_tell_restarts_a_child_whose_agent_was_killed(self):
         # #1629: a child killed twice (signal 9) stays lost, and its parent's tell got 409, which the website calls busy.
@@ -1301,34 +1322,45 @@ class RecoveryTests(unittest.TestCase):
         self.wait(lambda: self.status()["state"] == "running", "running turn")
         relay("steered")
         self.wait(lambda: self.status()["receipts"]["steered_steer"]["state"] == "completed", "steered tell")
-        lose(); launched = len(pids())
+        lose()
         # Rows: (step, tell, its status, whether it restarts the agent).
         for step, key, text, expected, restarts in [
             (None, "steered", "hello", 200, False),
             (None, "sibling", "[message from thread:thr_other]\n\nhello", 409, False),
             (None, "parent_tell", "hello", 200, True),
             (None, "parent_tell", "hello", 200, False),  # A retry restarts nothing more.
-            # Its own child's turn report restarts it too: it may be all the lost parent waits for.
-            ("lose", "child_report", {"action": "report", "child": "thr_kid", "state": "completed", "reply": "done"}, 200, True),
+            # A child's report cannot restart its lost parent.
+            ("lose", "child_report", {"action": "report", "child": "thr_kid", "state": "completed", "reply": "done"}, 409, False),
             ("stop", "stopped", "hello", 409, False),
             ("archive", "archived", "hello", 409, False),
         ]:
-            if step == "lose": lose()
-            if step == "stop":
-                self.service.request("POST", "/v1/sessions/cr_seed/stop", {"request_id": "user_stop"}, 202)
-                self.wait(lambda: self.status()["queue_paused"], "stopped"); lose()
-            if step == "archive":
-                self.service.request("POST", "/v1/sessions/cr_seed/resume", {"request_id": "user_resume"}, 202)
-                self.ready(); lose()
-                self.service.request("POST", "/v1/sessions/cr_seed/relay", {"request_id": "parent_archive", "action": "archive"})
-                self.wait(lambda: self.status()["archived"], "archived")
-            launched = len(pids())
-            relay(key, text, expected)
-            if restarts:
-                self.wait(lambda: self.status()["receipts"][key]["state"] == "completed", "tell after restart")
-            self.assertEqual(len(pids()), launched + restarts, key)
+            with self.subTest(relay=key):
+                if step == "lose":
+                    lose()
+                if step == "stop":
+                    # The report left it lost. Only an explicit Resume gets it
+                    # running again so we can exercise an accepted user Stop.
+                    self.service.request("POST", "/v1/sessions/cr_seed/resume", {"request_id": "resume_after_report"}, 202)
+                    self.ready()
+                    self.service.request("POST", "/v1/sessions/cr_seed/stop", {"request_id": "user_stop"}, 202)
+                    self.wait(lambda: self.status()["queue_paused"], "stopped"); lose()
+                if step == "archive":
+                    self.service.request("POST", "/v1/sessions/cr_seed/resume", {"request_id": "user_resume"}, 202)
+                    self.ready(); lose()
+                    self.service.request("POST", "/v1/sessions/cr_seed/relay", {"request_id": "parent_archive", "action": "archive"})
+                    self.wait(lambda: self.status()["archived"], "archived")
+                launched = len(pids())
+                relay(key, text, expected)
+                if restarts:
+                    self.wait(lambda: self.status()["receipts"][key]["state"] == "completed", "tell after restart")
+                if expected == 409:
+                    refused = self.status()
+                    self.assertEqual(refused["state"], "process_lost")
+                    self.assertNotIn(key, refused["receipts"])
+                    self.assertNotIn(f"{key}_wake", refused["receipts"])
+                self.assertEqual(len(pids()), launched + restarts)
         self.assertEqual(self.status()["native_id"], self.native)
-        self.assertEqual((self.repo / (self.native + ".requests")).read_text().splitlines(), ["running", "parent_tell", "child_report"])
+        self.assertEqual((self.repo / (self.native + ".requests")).read_text().splitlines(), ["running", "parent_tell"])
 
     def test_a_relayed_report_whose_steer_died_with_the_agent_is_queued(self):
         # A report steered into a turn whose agent then died was taken as delivered, so the parent never heard of it.

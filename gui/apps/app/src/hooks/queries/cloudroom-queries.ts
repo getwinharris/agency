@@ -16,6 +16,9 @@ import { getMutationErrorMessage, showMutationErrorToast } from "@/lib/mutation-
 export const cloudroomStatusSchema = z.object({
   ready: z.boolean(),
   selfHosted: z.boolean().optional(),
+  // The local status route carries this identity even for sandbox-only accounts.
+  account: z.object({ id: z.string().uuid() }).nullish().catch(null),
+  signedOut: z.boolean().optional(),
   storage: z.object({
     enabled: z.boolean(), level: z.enum(["normal", "low_space", "blocked"]),
     reason: z.enum(["disk_capacity", "measurement_unavailable", "unprotected_test_mode"]),
@@ -201,9 +204,24 @@ export function useCloudroomSignIn() {
   });
 }
 
-export const cloudroomConnectionQuery = { queryKey: ["cloudroom-connection"], queryFn: async ({ signal }: { signal: AbortSignal }) => cloudroomStatusSchema.parse(await (await fetchWithAppSurface("/api/v1/cloudroom", { signal })).json()) };
-export function useCloudroomConnection(enabled = true) {
-  return useQuery({ ...cloudroomConnectionQuery, enabled, refetchInterval: 10000 });
+export const cloudroomConnectionQuery = {
+  queryKey: ["cloudroom-connection"],
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const response = await fetchWithAppSurface("/api/v1/cloudroom", { signal });
+    if (!response.ok) throw new Error("Could not verify the connection.");
+    return cloudroomStatusSchema.parse(await response.json());
+  },
+};
+export function useCloudroomConnection(
+  enabled = true,
+  options?: { freshOnMount?: boolean },
+) {
+  return useQuery({
+    ...cloudroomConnectionQuery,
+    enabled,
+    refetchInterval: 10000,
+    ...(options?.freshOnMount && { refetchOnMount: "always" as const, retry: false }),
+  });
 }
 
 const macAgentsResponseSchema = z.object({
