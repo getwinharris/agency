@@ -121,6 +121,8 @@ work moving when an external dependency requires owner action. If a gate cannot 
 cleared, leave a concise handoff with the exact blocker, evidence, and next
 safe action; report non-deploying changes according to their actual scope.
 
+Use the same checkout verification commands as CI for public web changes.
+
 **Use GitHub issues as the work queue.** At the start of an engineering run,
 review open issues and active PRs. Pick a ready issue, reuse any existing PR,
 and record a short plan, scope, and browser acceptance checks in the issue or
@@ -194,7 +196,9 @@ superseded releases.
    even when GitHub allows a merge without enforcing its gates.
 4. **Merge, deploy, and verify.** Merge only when required reviews, checks,
    and approvals pass. Follow the existing automatic main deployment for web
-   changes. After the exact merge SHA is live, a verifier separate from the
+   changes. Run `./gui/apps/cli/bin/bapx-cli repo verify web --revision SHA --live`
+   from the release checkout, and personally exercise the affected behavior.
+   After the exact merge SHA is live, a verifier separate from the
    implementer must exercise the affected flow on the public URL in a browser.
    Record the verifier, UTC timestamp or time zone, PR head, merge and served
    SHA, workflow run and attempt, URL, viewport, and concrete results on the

@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Share public web release checks between CI and the checkout CLI, including verification of the restored guided workspace preview.
+
 - Document Free as no-charge, solo, and local-only, with no bapX-managed cloud storage or execution, and no Android APK. Upstream Cloudroom service terms are not bapX plan entitlements. Clarify that one bapX Cloud subscription includes app and website hosting, cloud development, remote sessions, and cloud automation. There is no separate hosting subscription; see the release notes for current availability.
 - Record the verified restoration of the original guided workspace demo in the web release timeline (#134).
 
