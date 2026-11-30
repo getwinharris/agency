@@ -119,7 +119,7 @@ async function verifyWeb(origin, revision) {
       throw new Error(`${host}/: unexpected local workspace fixture.`);
     }
     await page(host, "/download/", ["Get the bapX app", 'href="/pricing/"']);
-    await page(host, "/pricing/", ["Solo, local only", "₹500/month"]);
+    await page(host, "/pricing/", ["Solo, local only", "₹500/month", "Coming soon", "No hosted mailboxes, websites, or cloud agents"]);
   }
   const apex = "bapx.in";
   const preview = await get(origin, apex, previewPath);
