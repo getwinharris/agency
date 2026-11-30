@@ -206,7 +206,11 @@ processes keep their current environment.
 **Upstream Cloudroom Cloud capabilities:**
 
 - GPUs, Cloud loops, and computer use. Local loops still work.
-- Settings → Cloud environment (API keys, repos, setup script). Install your tools on the server yourself.
+- **Settings → Cloud environment** shows the Cloudroom account’s API keys,
+  repositories, and setup script only when that account is verified on this
+  app. The same page reports Private Core readiness separately; it does not
+  activate bapX Agent Cloud, which is coming soon. For a private Core,
+  install your tools and configure its agent environment on your own host.
 - Phone access while your Mac is off.
 - One isolated sandbox per thread. Here, every thread shares one machine, so use it for one trusted user.
 
