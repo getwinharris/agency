@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { execFile, fork } from "node:child_process";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { fork, spawn } from "node:child_process";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 
 const fixture = new URL("./worker.mjs", import.meta.url);
 const revision = "a".repeat(40);
@@ -130,6 +130,77 @@ test("fail closed when the provider ledger is replaced after an ambiguous deploy
   assert.equal(recovered.effects, 1);
 });
 
+async function browserDom(root, command, url) {
+  const profile = join(root, command + "-chrome");
+  const browser = spawn(process.env.BAPX_FIXTURE_CHROME, [
+    "--headless", "--disable-background-networking", "--no-first-run",
+    "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+    "--user-data-dir=" + profile, url,
+  ], {stdio: ["ignore", "ignore", "pipe"]});
+  let stderr = "", processError;
+  browser.stderr.on("data", data => { stderr = (stderr + data).slice(-3500); });
+  browser.on("error", error => { processError = error; });
+  const closed = new Promise(resolve => browser.once("close", resolve));
+  try {
+    const deadline = Date.now() + 25000;
+    let lastError;
+    while (Date.now() < deadline) {
+      if (processError) throw processError;
+      if (browser.exitCode !== null || browser.signalCode !== null) break;
+      try {
+        const port = Number((await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0]);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("CDP port unavailable");
+        const response = await fetch("http://127.0.0.1:" + port + "/json/list", {signal: AbortSignal.timeout(1000)});
+        const page = (await response.json()).find(target => target.type === "page" && target.url === url);
+        if (page?.id && /^[A-Za-z0-9_-]+$/.test(page.id)) {
+          const dom = await evaluateDom("ws://127.0.0.1:" + port + "/devtools/page/" + page.id);
+          if (dom?.url === url && dom.heading) return dom;
+        }
+      } catch (error) {
+        lastError = error;
+      }
+      await delay(125);
+    }
+    throw new Error("Chromium did not render " + command + ": " + (lastError?.message ?? "no DOM") + "\n" + stderr);
+  } finally {
+    browser.kill("SIGTERM");
+    const force = setTimeout(() => browser.kill("SIGKILL"), 2000);
+    await closed;
+    clearTimeout(force);
+  }
+}
+
+function evaluateDom(address) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(address);
+    let complete = false;
+    const timer = setTimeout(() => finish(new Error("CDP read timed out")), 2000);
+    function finish(error, value) {
+      if (complete) return;
+      complete = true;
+      clearTimeout(timer);
+      ws.close();
+      if (error) reject(error);
+      else resolve(value);
+    }
+    ws.onopen = () => ws.send(JSON.stringify({
+      id: 1, method: "Runtime.evaluate", params: {
+        expression: "({url:location.href,heading:document.querySelector('h1')?.textContent,project:document.querySelector('p')?.textContent,revision:document.querySelector('code')?.textContent})",
+        returnByValue: true,
+      },
+    }));
+    ws.onmessage = ({data}) => {
+      try {
+        const message = JSON.parse(data);
+        if (message.id === 1) finish(message.error ? new Error(message.error.message) : null,
+          message.result?.result?.value);
+      } catch (error) { finish(error); }
+    };
+    ws.onerror = () => finish(new Error("CDP socket error"));
+    ws.onclose = () => finish(new Error("CDP socket closed"));
+  });
+}
+
 test("Chromium renders the exact preview and verified deployment", {
   skip: !process.env.BAPX_FIXTURE_CHROME && "set BAPX_FIXTURE_CHROME to a Chromium binary",
 }, async t => {
@@ -158,13 +229,8 @@ test("Chromium renders the exact preview and verified deployment", {
       assert.equal(response.headers.get("x-fixture-deployment"), deployment);
       assert.equal(response.headers.get("x-fixture-artifact"), preview.artifact);
       await response.text();
-      const {stdout} = await promisify(execFile)(process.env.BAPX_FIXTURE_CHROME, [
-        "--headless", "--disable-background-networking", "--no-first-run",
-        `--user-data-dir=${join(root, command + "-chrome")}`, "--dump-dom", url,
-      ], {timeout: 15000});
-      assert.match(stdout, /<h1>Verified fixture<\/h1>/);
-      assert.match(stdout, /<p>project-a<\/p>/);
-      assert.ok(stdout.includes(`<code>${revision}</code>`));
+      const dom = await browserDom(root, command, url);
+      assert.deepEqual(dom, {url, heading: "Verified fixture", project: "project-a", revision});
     } finally {
       proc.kill("SIGTERM");
       await done;
