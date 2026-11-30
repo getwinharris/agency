@@ -9,7 +9,11 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const launcher = fileURLToPath(new URL("../bin/bapx-cli", import.meta.url));
 const revision = "a".repeat(40);
-const homepage = '<h1 id="headline">bapX</h1><div id="how-it-works"></div><div id="workflow"></div><section data-landing-tour><button data-tour-send></button><select data-tour-target></select><select data-tour-agent></select></section><div id="agent-access"></div><h2 id="faq">FAQ</h2>';
+const previewPath = "/brand/guided-workspace/workspace-preview.html";
+const previewAsset = "/brand/guided-workspace/assets/workspace-preview-hJ6_6Z1A.js";
+const homepage = `<h1 id="headline" class="hero">bapX</h1><div id="how-it-works"></div><div id="workflow"></div><iframe data-workspace-fixture sandbox="allow-scripts" src="${previewPath}?review=play-tour-v23"></iframe><div id="agent-access"></div><h2 id="faq">FAQ</h2>`;
+const previewMarkup = '<script src="./ephemeral-storage.js"></script>';
+const previewHeaders = { "Content-Security-Policy": "sandbox allow-scripts; connect-src 'none'", "X-Frame-Options": "SAMEORIGIN" };
 const routes = new Map();
 for (const host of ["admin.bapx.in", "app.bapx.in", "bapx.in", "docs.bapx.in", "mediahub.bapx.in", "www.bapx.in"]) {
   routes.set(`${host}/healthz`, [200, JSON.stringify({ ready: true, service: "bapx-web", revision })]);
@@ -23,6 +27,8 @@ for (const host of ["bapx.in", "www.bapx.in"]) {
   routes.set(`${host}/download/`, [200, 'Get the bapX app <a href="/pricing/">Pricing</a>']);
   routes.set(`${host}/pricing/`, [200, "Solo, local only; ₹500/month"]);
 }
+routes.set(`bapx.in${previewPath}?review=play-tour-v23`, [200, previewMarkup, previewHeaders]);
+routes.set(`bapx.in${previewAsset}`, [200, "console.log('preview');", { "Access-Control-Allow-Origin": "*" }]);
 for (const icon of ["codex", "claude-code", "cursor", "hermes", "opencode", "pi"]) {
   routes.set(`bapx.in/brand/agents/${icon}.svg`, [200, "<svg></svg>"]);
 }
@@ -55,6 +61,10 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
   const server = createServer((request, response) => {
     const path = `${request.headers.host}${request.url}`;
     requested.add(path);
+    if (path === `bapx.in${previewAsset}` && request.headers.origin !== "null") {
+      response.writeHead(400).end("Expected preview iframe origin");
+      return;
+    }
     const [status, body, headers] = responses.get(path) ?? [500, "Unexpected route"];
     response.writeHead(status, headers).end(body);
   });
@@ -72,9 +82,15 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
     ["escaping App redirect", "app.bapx.in/?next=https://example.invalid/", [307, "", { Location: "https://example.invalid/" }], /expected redirect to the bapX account/],
     ["App exposes a native session route", "app.bapx.in/v1/sessions", [200, "Opened"], /expected HTTP 404, received 200/],
     ["incomplete landing", "bapx.in/", [200, '<h1 id="headline">bapX</h1>'], /missing id="how-it-works"/],
-    ["readiness marker differs from Hostinger", "bapx.in/", [200, homepage.replace('<h1 id="headline">', '<h1 id="headline" aria-label="bapX">')], /missing <h1 id="headline">/],
-    ["missing workspace control", "www.bapx.in/", [200, homepage.replace(" data-tour-agent", "")], /missing data-tour-agent/],
-    ["workspace fixture leak", "www.bapx.in/", [200, homepage + '<div data-workspace-fixture></div>'], /unexpected local workspace fixture/],
+    ["missing sandbox", "www.bapx.in/", [200, homepage.replace(' sandbox="allow-scripts"', "")], /missing sandbox/],
+    ["missing preview version", "bapx.in/", [200, homepage.replace("?review=play-tour-v23", "")], /missing .*play-tour-v23/],
+    ["legacy local demo", "www.bapx.in/", [200, homepage + '<div data-landing-tour></div>'], /unexpected local workspace fixture/],
+    ["loopback fixture leak", "bapx.in/", [200, homepage + '<a href="http://127.0.0.1:18819/">Fixture</a>'], /unexpected local workspace fixture/],
+    ["missing preview isolation", `bapx.in${previewPath}?review=play-tour-v23`, [200, previewMarkup], /missing preview sandbox policy/],
+    ["missing frame protection", `bapx.in${previewPath}?review=play-tour-v23`, [200, previewMarkup, { ...previewHeaders, "X-Frame-Options": "DENY" }], /expected SAMEORIGIN/],
+    ["missing storage shim", `bapx.in${previewPath}?review=play-tour-v23`, [200, "preview", previewHeaders], /missing .*ephemeral-storage/],
+    ["missing preview asset", `bapx.in${previewAsset}`, [404, ""], /expected HTTP 200, received 404/],
+    ["missing preview CORS", `bapx.in${previewAsset}`, [200, "preview"], /expected Access-Control-Allow-Origin/],
     ["missing Pricing navigation", "bapx.in/download/", [200, "Get the bapX app"], /missing href="\/pricing\/"/],
     ["incorrect Pricing copy", "www.bapx.in/pricing/", [200, "Solo, local only; ₹700/month"], /missing ₹500\/month/],
     ["anonymous Admin access", "bapx.in/api/admin/session", [200, "Opened"], /expected HTTP 401, received 200/],

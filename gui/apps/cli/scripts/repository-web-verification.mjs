@@ -10,9 +10,11 @@ export const webHealthHosts = [
   "admin.bapx.in", "app.bapx.in", "bapx.in", "docs.bapx.in", "mediahub.bapx.in", "www.bapx.in",
 ];
 
+const previewPath = "/brand/guided-workspace/workspace-preview.html?review=play-tour-v23";
+const previewAsset = "/brand/guided-workspace/assets/workspace-preview-hJ6_6Z1A.js";
 const landingMarkers = [
-  '<h1 id="headline">', 'id="how-it-works"', 'id="workflow"', "data-landing-tour", "data-tour-send",
-  "data-tour-target", "data-tour-agent", 'id="agent-access"', 'id="faq"',
+  '<h1 id="headline"', 'id="how-it-works"', 'id="workflow"', "data-workspace-fixture",
+  'sandbox="allow-scripts"', previewPath, 'id="agent-access"', 'id="faq"',
 ];
 const guides = {
   "build-from-source": [],
@@ -32,11 +34,11 @@ function localOrigin(value) {
   return url.origin;
 }
 
-function get(origin, host, path) {
+function get(origin, host, path, headers = {}) {
   const send = origin ? httpRequest : httpsRequest;
   const url = new URL(path, origin ?? `https://${host}`);
   return new Promise((resolve, reject) => {
-    const request = send(url, { headers: { Host: host }, signal: AbortSignal.timeout(6000) }, async (response) => {
+    const request = send(url, { headers: { ...headers, Host: host }, signal: AbortSignal.timeout(6000) }, async (response) => {
       try {
         const chunks = [];
         for await (const chunk of response) chunks.push(chunk);
@@ -82,8 +84,7 @@ async function health(origin, host, revision) {
 }
 
 async function verifyWeb(origin, revision) {
-  const page = async (host, path, markers = [], status = 200) => {
-    const response = await get(origin, host, path);
+  const checkPage = (response, host, path, markers = [], status = 200) => {
     requireStatus(response, host, path, status);
     const text = response.body.toString();
     for (const marker of markers) {
@@ -93,6 +94,8 @@ async function verifyWeb(origin, revision) {
     }
     return response.body;
   };
+  const page = async (host, path, markers, status) =>
+    checkPage(await get(origin, host, path), host, path, markers, status);
   const asset = async (host, path, name) => {
     const actual = await page(host, path);
     const expected = await readFile(new URL(`../../www/public/brand/${name}`, import.meta.url));
@@ -112,11 +115,26 @@ async function verifyWeb(origin, revision) {
   }
   for (const host of ["bapx.in", "www.bapx.in"]) {
     const homepage = await page(host, "/", landingMarkers);
-    if (/127\.0\.0\.1:18819|data-workspace-fixture/.test(homepage.toString())) {
+    if (/127\.0\.0\.1:18819|data-landing-tour/.test(homepage.toString())) {
       throw new Error(`${host}/: unexpected local workspace fixture.`);
     }
     await page(host, "/download/", ["Get the bapX app", 'href="/pricing/"']);
     await page(host, "/pricing/", ["Solo, local only", "₹500/month"]);
+  }
+  const apex = "bapx.in";
+  const preview = await get(origin, apex, previewPath);
+  checkPage(preview, apex, previewPath, ["./ephemeral-storage.js"]);
+  if (!preview.headers["content-security-policy"]?.includes("sandbox allow-scripts; connect-src 'none'")) {
+    throw new Error(`${apex}${previewPath}: missing preview sandbox policy.`);
+  }
+  if (preview.headers["x-frame-options"]?.toUpperCase() !== "SAMEORIGIN") {
+    throw new Error(`${apex}${previewPath}: expected SAMEORIGIN frame protection.`);
+  }
+  const bundledPreview = await get(origin, apex, previewAsset, { Origin: "null" });
+  requireStatus(bundledPreview, apex, previewAsset, 200);
+  if (!bundledPreview.body.length) throw new Error(`${apex}${previewAsset}: empty preview asset.`);
+  if (bundledPreview.headers["access-control-allow-origin"] !== "*") {
+    throw new Error(`${apex}${previewAsset}: expected Access-Control-Allow-Origin: *.`);
   }
   for (const icon of ["codex", "claude-code", "cursor", "hermes", "opencode", "pi"]) {
     await page("bapx.in", `/brand/agents/${icon}.svg`, ["<svg"]);

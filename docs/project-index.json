@@ -130,9 +130,11 @@
   "workspace_config": "gui/pnpm-workspace.yaml",
   "sources": {
     "workflows": [
+      ".github/workflows/android-emulator-qa.yml",
       ".github/workflows/app.yml",
       ".github/workflows/core.yml",
       ".github/workflows/desktop-packages.yml",
+      ".github/workflows/dynamic-pilot.yml",
       ".github/workflows/source-inventory.yml",
       ".github/workflows/web.yml"
     ],
@@ -157,7 +159,13 @@
       "core/src/site_release_tests.rs",
       "core/src/sync/mod.rs",
       "core/src/web.rs",
-      "core/src/workspace/mod.rs"
+      "core/src/workspace/mod.rs",
+      "core/src/workspace_access.rs",
+      "core/src/workspace_access_tests.rs"
+    ],
+    "device_access": [
+      "core/src/api/device_access.rs",
+      "core/src/api/device_access_tests.rs"
     ],
     "web_runtime_sources": [
       "core/src/web/accounts.rs",
@@ -170,13 +178,13 @@
       "core/src/web/tests.rs"
     ],
     "web_sources": [
+      "gui/apps/www/src/GUIDED-WORKSPACE.md",
       "gui/apps/www/src/admin/pages.ts",
       "gui/apps/www/src/auth/pages.ts",
       "gui/apps/www/src/brand.ts",
       "gui/apps/www/src/build.ts",
       "gui/apps/www/src/docs/markdown.ts",
       "gui/apps/www/src/docs/pages.ts",
-      "gui/apps/www/src/landing-tour.ts",
       "gui/apps/www/src/landing.ts",
       "gui/apps/www/src/mediahub/pages.ts",
       "gui/apps/www/src/mediahub/portfolio.ts",

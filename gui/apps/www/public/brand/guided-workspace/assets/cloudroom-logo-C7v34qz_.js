@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-QTnfLwEv.js";import{t}from"./jsx-runtime-D53Pd0I-.js";import{h as n}from"./portal-scope--qdEC64n.js";var r=``+new URL(`bapx-logo-DG6p9rii.png`,import.meta.url).href,i=e(t(),1);function a({className:e=`size-4`}){return(0,i.jsx)(`img`,{src:r,alt:``,"aria-hidden":`true`,className:n(e,`object-contain`)})}export{a as t};

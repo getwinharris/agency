@@ -150,7 +150,7 @@ function dateTime(value) {
   return `<time datetime="${time.toISOString()}">${escapeHtml(dateFormat.format(time))}</time>`;
 }
 
-function adminHref(filters, extra = {}) {
+function adminQuery(filters, extra = {}) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries({
     q: filters.q,
@@ -161,6 +161,11 @@ function adminHref(filters, extra = {}) {
   })) {
     if (value) params.set(name, value);
   }
+  return params;
+}
+
+function adminHref(filters, extra = {}) {
+  const params = adminQuery(filters, extra);
   return params.size ? `/admin?${params}` : "/admin";
 }
 
@@ -280,13 +285,26 @@ function renderMetrics(metrics) {
   </section>`;
 }
 
-function renderUsers(users, session) {
+function renderUsers(users, session, { role = "", verification = "" } = {}, inboxFilters, selected) {
+  const inboxSelection = { submission: selected?.id };
+  const inboxQuery = adminQuery(inboxFilters, inboxSelection);
+  const clearAccountFilters = adminHref(inboxFilters, inboxSelection);
+  const matches = users.filter((user) =>
+    (!role || user.role === role) &&
+    (!verification || Boolean(user.verifiedAt) === (verification === "verified")));
   return `<section class="panel" aria-labelledby="accounts-title" id="accounts">
     <div class="panel-header"><h2 id="accounts-title">App accounts</h2></div>
-    ${users.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="App accounts">
+    <form class="filters" method="get" action="/admin#accounts" aria-label="Filter app accounts">
+      ${Array.from(inboxQuery, ([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join("")}
+      <div><label for="account-role">Role</label><select id="account-role" name="accountRole">${option("", "All roles", role)}${Object.entries(roles).map(([value, label]) => option(value, label, role)).join("")}</select></div>
+      <div><label for="account-verification">Email verification</label><select id="account-verification" name="accountVerification">${option("", "Any status", verification)}${option("verified", "Verified", verification)}${option("unverified", "Unverified", verification)}</select></div>
+      <button type="submit">Apply filters</button>
+      <a href="${escapeHtml(clearAccountFilters)}#accounts">Clear account filters</a>
+    </form>
+    ${matches.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="App accounts">
       <table class="record-table" role="table">
         <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Email</th><th scope="col" role="columnheader">Original signup method</th><th scope="col" role="columnheader">Verified (UTC)</th><th scope="col" role="columnheader">Role</th></tr></thead>
-        <tbody role="rowgroup">${users.map((user) => `<tr role="row">
+        <tbody role="rowgroup">${matches.map((user) => `<tr role="row">
           ${recordCell("Email", escapeHtml(user.email), true)}
           ${recordCell("Signup method", escapeHtml(signupMethods[user.signupMethod] ?? "—"))}
           ${recordCell("Verified (UTC)", user.verifiedAt ? dateTime(user.verifiedAt) : "Unverified")}
@@ -297,11 +315,11 @@ function renderUsers(users, session) {
           </form>`)}
         </tr>`).join("\n")}</tbody>
       </table>
-    </div>` : '<p class="muted padded">No accounts yet.</p>'}
+    </div>` : `<p class="muted padded">${role || verification ? "No accounts match these filters." : "No accounts yet."}</p>`}
   </section>`;
 }
 
-export function renderAdmin({ appName, session, forms, submissions, users, metrics, filters = {}, selected, message }) {
+export function renderAdmin({ appName, session, forms, submissions, users, metrics, filters = {}, accountFilters, selected, message }) {
   const isOwner = session.role === "owner";
   const assignees = users.filter((user) => user.role === "owner" || user.role === "staff");
   return renderPage(`${appName} Admin`, `${header(appName, session, true)}
@@ -317,7 +335,7 @@ export function renderAdmin({ appName, session, forms, submissions, users, metri
         ${renderInbox(forms, submissions, assignees, filters, selected)}
         ${renderSubmission(selected, session, assignees)}
       </div>
-      ${isOwner ? `${renderMetrics(metrics)}${renderUsers(users, session)}` : ""}
+      ${isOwner ? `${renderMetrics(metrics)}${renderUsers(users, session, accountFilters, filters, selected)}` : ""}
     </main>`);
 }
 

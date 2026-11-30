@@ -79,6 +79,9 @@ blocker and the safe fallback used.
   a Node.js runtime for bapX. Identify existing Node-based build and test
   tooling explicitly and track its removal separately; do not claim it is
   gone or break the current build by removing it without a tested replacement.
+- Keep bapX-owned Node.js runtime samples in isolated local tests or PR CI.
+  Public first-party demos run on Rust Core. Keep fixture images, credentials,
+  named volumes, and routes out of the production release.
 - Customers may build and test Node.js bundles for their own apps and deploy
   them independently. A supported deployment-only capability may publish
   those apps separately; that does not make Node.js part of the bapX runtime.
@@ -105,12 +108,20 @@ blocker and the safe fallback used.
 
 ## Agent change and delivery workflow
 
-Own a change through testing, review, CI, merge, and applicable automatic
-deployment. Use the same checkout verification commands as CI. For a web
-release, exercise the affected flow yourself in a browser before merge and
-again on the exact live revision, then record independent QA as an additional
-check. Continue through recoverable failures and required approval gates.
-Record any external blocker, the evidence, and the next action and owner.
+Carry an ordinary first-party change through the applicable steps below in one
+continuous run, without waiting for another prompt between implementation,
+testing, review, merge, and automatic deployment. Do not bypass approvals or
+required checks. For a web change, confirm the served SHA and exercise the
+changed behavior in a real browser before calling it shipped. An open PR,
+green CI, a diagnostics report, an isolated smoke test, or a completed agent
+turn is not completion. Meet all agreed acceptance criteria for the in-scope
+user journey in production. Small increments are fine; a minimal demo is
+not the final deliverable. Fix recoverable blockers and keep independent
+work moving when an external dependency requires owner action. If a gate cannot be
+cleared, leave a concise handoff with the exact blocker, evidence, and next
+safe action; report non-deploying changes according to their actual scope.
+
+Use the same checkout verification commands as CI for public web changes.
 
 **Use GitHub issues as the work queue.** At the start of an engineering run,
 review open issues and active PRs. Pick a ready issue, reuse any existing PR,
@@ -156,8 +167,16 @@ superseded releases.
    Follow the existing version policy and record the version or tag where it
    applies. Record why if no docs, changelog, or version update is warranted;
    do not invent a version bump or mark pending work as shipped.
-3. **Verify before merge.** Run builds and focused regression tests on the
-   actual change. Every engineering loop must include actual browser
+3. **Verify before opening a PR and before merging.** Fetch the current intended
+   base and confirm the integration candidate merges without conflicts. Run
+   the changed component's formatter, compilation/type checks, and focused
+   regressions on that candidate before opening the PR. A draft is not a
+   substitute for those checks. If the required toolchain cannot run, preserve
+   the patch and state the blocker instead of opening an unchecked PR.
+   Before merging, fetch the intended base again and repeat the same checks
+   on the exact refreshed integration candidate, even if the PR head did not
+   change. A change to either the base or the PR head invalidates checks on
+   the earlier candidate. Every engineering loop must include actual browser
    verification. Use Ego on relevant viewports for affected UI flows; for
    backend-only changes, run a relevant browser smoke test. Use an authorized
    browser environment. If the VPS cannot run it, serialize or retry within its
