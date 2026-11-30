@@ -1138,6 +1138,7 @@ describe("public project skills route", () => {
         },
         ...[
           "adr-verbatim",
+          "bapx-enterprise-workflow",
           "create-loop",
           "decisions",
           "deepapi",
