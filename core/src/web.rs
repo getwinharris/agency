@@ -139,7 +139,10 @@ impl Site {
 }
 
 fn router(site: Site) -> Router {
-    let state = Arc::new(site);
+    router_with_accounts(Arc::new(site), accounts::routes())
+}
+
+fn router_with_accounts(state: Arc<Site>, account_routes: Router<Arc<Site>>) -> Router {
     let router = Router::new()
         .route("/healthz", get(health))
         .route("/favicon.svg", get(favicon))
@@ -147,7 +150,7 @@ fn router(site: Site) -> Router {
             INQUIRY_PATH,
             post(inquiry::accept).layer(DefaultBodyLimit::max(MAX_INQUIRY_BYTES)),
         )
-        .nest("/api/auth", accounts::routes())
+        .nest("/api/auth", account_routes)
         .nest("/api/admin", admin::routes())
         .fallback(static_page)
         .with_state(Arc::clone(&state));
