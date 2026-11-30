@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.
+
 - Add the first-party `bapx-enterprise-workflow` skill and project skill documentation for approved team handoffs, without enabling hosted access.
 
 - Separate upcoming bapX Agent Cloud, self-hosted Private Core readiness, and the connected Cloudroom account controls in desktop Settings.

@@ -214,6 +214,11 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- **Local project doctor.** The source CLI adds a read-only JSON diagnostic
+  for the current Git checkout and its local project inventory. It does not
+  diagnose managed projects or enable hosting, CRM or domain access.
+  [Command reference](cli-guide-and-skill.md#project-doctor)
+
 - **bapX enterprise workflow skill.** The first-party source skill documents
   a scoped team handoff with local project inventory, authorized GitHub
   context, Browser Use and Automations. It appears in the shared project skill
