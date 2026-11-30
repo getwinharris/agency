@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Test transactional signup-code submission over authenticated STARTTLS in a loopback-only fixture. Public email-code signup remains disabled.
+
 - Separate upcoming bapX Agent Cloud, self-hosted Private Core readiness, and the connected Cloudroom account controls in desktop Settings.
 
 - Mark paid Cloud as coming soon until checkout is ready and clarify that Free is local-only, with no hosted mailbox, website, or cloud agent.
