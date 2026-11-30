@@ -144,10 +144,10 @@ describe("room-cli thread wait command output", () => {
     );
     expect(warning).not.toContain("xxx");
     expect(warning).toMatch(
-      /request id: req_1\)\. It may be stalled\. Stop the thread, then send the message again\. \(room-cli thread stop child-busy\)$/u,
+      /request id: req_1\)\. It may be stalled\. Stop the thread, then send the message again\. \(bapx-cli thread stop child-busy\)$/u,
     );
     expect(clipped).toBe(
-      `             The provider has made no progress for 10 minutes, only 3 retries (last: HTTP 502: [HTML page "Just a moment..." omitted]). It may be stalled. Stop the thread, then send the message again. (room-cli thread stop child-clipped)`,
+      `             The provider has made no progress for 10 minutes, only 3 retries (last: HTTP 502: [HTML page "Just a moment..." omitted]). It may be stalled. Stop the thread, then send the message again. (bapx-cli thread stop child-clipped)`,
     );
   });
 

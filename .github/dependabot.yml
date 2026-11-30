@@ -1,0 +1,48 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /gui
+    schedule:
+      interval: cron
+      cronjob: '20 2 * * *'
+    open-pull-requests-limit: 3
+    groups:
+      gui-compatible:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /starters/app-admin
+    schedule:
+      interval: cron
+      cronjob: '25 2 * * *'
+    open-pull-requests-limit: 2
+    groups:
+      starter-compatible:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /core
+    schedule:
+      interval: cron
+      cronjob: '30 2 * * *'
+    open-pull-requests-limit: 3
+    groups:
+      core-compatible:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: '35 2 * * *'
+    open-pull-requests-limit: 2
+
+  - package-ecosystem: docker
+    directory: /deploy/dynamic-pilot
+    schedule:
+      interval: cron
+      cronjob: '40 2 * * *'
+    open-pull-requests-limit: 2

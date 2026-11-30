@@ -37,3 +37,5 @@ Define light tokens in `:root, .light` and dark overrides in `.dark`:
 ```
 
 Open **Theme Preview** in a split pane while editing. Every save reloads automatically and updates the WCAG contrast badges.
+
+For manifest-contributed themes, see [plugin themes](references/plugin-themes.md).
