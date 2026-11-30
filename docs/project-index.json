@@ -136,6 +136,7 @@
       ".github/workflows/desktop-packages.yml",
       ".github/workflows/dynamic-pilot.yml",
       ".github/workflows/source-inventory.yml",
+      ".github/workflows/update-audit.yml",
       ".github/workflows/web.yml"
     ],
     "rust_entry_points": [
