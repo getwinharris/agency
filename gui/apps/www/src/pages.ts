@@ -232,21 +232,24 @@ export function publicPages() {
 <main id="main" class="shell download-page">
   <header class="download-intro">
     <h1>bapX pricing</h1>
-    <p>Use your own CLI agents and API credentials. Paid bapX plans are priced by storage, not agent hours.</p>
+    <p>Use your own CLI agents and API credentials on your computer. Planned paid bapX Cloud plans are priced by storage, not agent hours.</p>
   </header>
   <section class="download-grid" aria-label="bapX plans">
     <article class="download-card">
       <h2>Free</h2>
       <p><strong>₹0</strong> · Solo, local only</p>
-      <p>Run your own CLIs and use your own APIs on your device. No team workspace or bapX cloud services.</p>
+      <p>Run your own CLIs and use your own APIs on your device. No team workspace or bapX cloud storage.</p>
+      <p>No hosted mailboxes, websites, or cloud agents. Free also excludes cloud automations and the Android app.</p>
     </article>
     <article class="download-card">
-      <h2>Basic</h2>
+      <h2>Basic Cloud</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
       <p><strong>₹500/month</strong> · 5 GB</p>
-      <p>The minimum paid plan for bapX cloud storage, agent sessions, automations, deployment, web hosting, and teams. No free cloud tier or trial.</p>
+      <p>Planned paid Cloud includes storage, agents, automations, teams, and website and app hosting under one subscription. Hosted-site email is planned for eligible paid sites.</p>
+      <p>Paid checkout is not open yet. No free cloud tier or trial.</p>
     </article>
   </section>
-  <p>Third-party model providers may charge separately. Plan availability is confirmed in your bapX account.</p>
+  <p>Third-party model providers may charge separately. <a href="https://docs.bapx.in/release-notes/#pending">Check release and signup status</a>.</p>
   <div class="download-next-links"><a href="/download/">Download bapX Agents</a><a href="/account/">Open your account</a></div>
 </main>`,
     }),

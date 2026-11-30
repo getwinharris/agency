@@ -25,7 +25,7 @@ for (const path of ["/api/auth/session", "/api/admin/session", "/v1/sessions"]) 
 for (const host of ["bapx.in", "www.bapx.in"]) {
   routes.set(`${host}/`, [200, homepage]);
   routes.set(`${host}/download/`, [200, 'Get the bapX app <a href="/pricing/">Pricing</a>']);
-  routes.set(`${host}/pricing/`, [200, "Solo, local only; ₹500/month"]);
+  routes.set(`${host}/pricing/`, [200, `Solo, local only; No hosted mailboxes, websites, or cloud agents; ₹500/month; Coming soon`]);
 }
 routes.set(`bapx.in${previewPath}?review=play-tour-v23`, [200, previewMarkup, previewHeaders]);
 routes.set(`bapx.in${previewAsset}`, [200, "console.log('preview');", { "Access-Control-Allow-Origin": "*" }]);
@@ -92,6 +92,8 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
     ["missing preview asset", `bapx.in${previewAsset}`, [404, ""], /expected HTTP 200, received 404/],
     ["missing preview CORS", `bapx.in${previewAsset}`, [200, "preview"], /expected Access-Control-Allow-Origin/],
     ["missing Pricing navigation", "bapx.in/download/", [200, "Get the bapX app"], /missing href="\/pricing\/"/],
+    ["paid Pricing status missing", "bapx.in/pricing/", [200, "Solo, local only; No hosted mailboxes, websites, or cloud agents; ₹500/month"], /missing Coming soon/],
+    ["Free Pricing exclusions missing", "www.bapx.in/pricing/", [200, "Solo, local only; ₹500/month; Coming soon"], /missing No hosted mailboxes, websites, or cloud agents/],
     ["incorrect Pricing copy", "www.bapx.in/pricing/", [200, "Solo, local only; ₹700/month"], /missing ₹500\/month/],
     ["anonymous Admin access", "bapx.in/api/admin/session", [200, "Opened"], /expected HTTP 401, received 200/],
     ["escaping favicon redirect", "bapx.in/favicon.svg", [308, "", { Location: "https://docs.bapx.in/brand/favicon.svg" }], /expected a permanent redirect/],
