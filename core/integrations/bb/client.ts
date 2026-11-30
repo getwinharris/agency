@@ -947,12 +947,6 @@ export class CloudroomClient {
     });
   }
 
-  /** Answers the card that asks which of the user's computers runs a Mac command: a computer's short ID, or null for
-   *  Don't run. `remember` keeps that computer for the rest of the sandbox's commands. */
-  async answerComputerPick(sessionId: string, id: string, computer: string | null, remember: boolean): Promise<void> {
-    await this.#json(`${sessionPath(sessionId)}/computer/${encodeURIComponent(id)}`, { computer, remember });
-  }
-
   /** Answers an agent's request for a child in its own sandbox: the child thread started, or why it could not. A
    *  thread request (ADR 0286) gets its `output`. */
   async answerChild(sessionId: string, id: string, answer: { thread: string } | { error: string } | { output: unknown }): Promise<void> {
@@ -1072,7 +1066,7 @@ export class CloudroomClient {
       options.signal,
       undefined,
       // Apps that show forms also show the card that asks which computer runs a Mac command (core/src/mac/pick.rs).
-      options.noForms ? { "X-Cloudroom-No-Forms": "1" } : { "X-Cloudroom-Computer-Pick": "1" },
+      options.noForms ? { "X-Cloudroom-No-Forms": "1" } : {},
     );
     if (!response.headers.get("content-type")?.includes("text/event-stream")) {
       await response.body?.cancel();

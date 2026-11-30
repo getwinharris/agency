@@ -60,9 +60,6 @@ export class CloudStream {
           if (history && until >= (history.until ?? -1)) this.rt.threadStates.set(threadId, { ...state, history: { ...history, until } });
           const eventTypes = page.records.length ? projectShown(this.rt.host.db, threadId, page.records).types : [];
           if (eventTypes.length) this.rt.notify(threadId, [...new Set(eventTypes)], false);
-          // An archive's catch-up is the child's last read, and no stream follows to act on it: its tells to its parent
-          // go now. The read starts past the saved cursor, so none was sent before.
-          if (again) for (const record of page.records) if (record.kind === "parent_tell" && record.sequence > (state.actFrom ?? Infinity)) this.children.tellParent(threadId, record.data);
           const nextCursor = binding(this.rt.host.db, threadId)?.cursor;
           if (nextCursor !== undefined && nextCursor > current.cursor) this.rt.state(threadId).needsStatusSync = true;
           reached = `${session}:${nextCursor}`;
@@ -431,7 +428,6 @@ export class CloudStream {
     if (ended) try { this.rt.host.pruneEvents("idle", saved.threadId); } catch (error) { this.rt.host.warn("A finished Cloud turn's streamed pieces could not be cleared", error, { threadId: saved.threadId }); }
     if (held) void this.children.deliverChildReports();
     else if (owned) this.children.tellLocalParent(saved.threadId, owned, turn, cause);
-    if (record.kind === "parent_tell" && fresh && acts(record)) this.children.tellParent(saved.threadId, record.data);
     const reply = ended ? this.rt.host.getLastOutput(saved.threadId) : null;
     if (reply) void saveCloudImages(this.rt.host.deps, saved.threadId, reply).catch((error: unknown) => this.rt.host.warn("Chat images could not be saved", error, { threadId: saved.threadId }));
     if (mirroredArchive) this.rt.sync.local?.archive(mirroredArchive);
@@ -449,7 +445,6 @@ export class CloudStream {
     }
     if (move && move.success) this.rt.host.hooks.moveRequest?.(saved.threadId, move.data.project);
     if (record.kind === "secret_request") this.rt.secrets.follow(client, saved.threadId, record);
-    if (record.kind === "computer_pick") this.rt.computerPicks.follow(client, saved.threadId, record);
     if (record.kind === "gpu_request" && fresh && acts(record)) this.rt.gpuApprovals.follow(saved.threadId, record);
     this.rt.setConnectionIssue(saved.threadId, "replay");
     if (record.kind === "rewind") this.rt.host.notifyThread(saved.threadId, ["history-rewritten"]);

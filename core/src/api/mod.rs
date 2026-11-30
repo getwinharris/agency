@@ -1922,11 +1922,6 @@ async fn stream(
     let (sender, receiver) = tokio::sync::mpsc::channel(32);
     let shown = manager.clone();
     let open = forms.then(|| crate::secrets::Stream::open(manager.clone(), id.clone()));
-    // Newer apps also show the card that asks which computer runs a Mac command (#232).
-    let picks = forms
-        .then(|| crate::mac::PickStream::open(manager.clone(), id.clone(), &headers))
-        .flatten();
-    let shows_picks = picks.is_some();
     tokio::spawn(async move {
         loop {
             if manager.is_stopping() {
@@ -1936,13 +1931,8 @@ async fn stream(
                 Ok(records) if !records.is_empty() => {
                     for record in records {
                         let sequence = record.sequence;
-                        let secret = ((forms && record.kind == "secret_request")
-                            || (shows_picks && record.kind == "computer_pick"))
-                            .then(|| {
-                                record.data["id"]
-                                    .as_str()
-                                    .map(|id| (record.kind == "computer_pick", id.to_owned()))
-                            })
+                        let secret = (forms && record.kind == "secret_request")
+                            .then(|| record.data["id"].as_str().map(str::to_owned))
                             .flatten();
                         let event = Event::default()
                             .id(sequence.to_string())
@@ -1963,17 +1953,14 @@ async fn stream(
             }
         }
     });
-    // A secret request or computer pick counts as sent once the connection takes its record, not when it is queued.
-    let events = ReceiverStream::new(receiver).map(
-        move |(event, secret): (Event, Option<(bool, String)>)| {
-            let _ = (&open, &picks); // Counted as open until the connection drops this stream.
-            match secret {
-                Some((true, id)) => shown.mac.pick.sent(&id),
-                Some((false, id)) => shown.secrets.sent(&id),
-                None => {}
+    // A secret request counts as sent once the connection takes its record, not when it is queued.
+    let events =
+        ReceiverStream::new(receiver).map(move |(event, secret): (Event, Option<String>)| {
+            let _ = &open; // Counted as open until the connection drops this stream.
+            if let Some(id) = secret {
+                shown.secrets.sent(&id);
             }
             Ok::<_, Infallible>(event)
-        },
-    );
+        });
     Ok(Sse::new(events).keep_alive(KeepAlive::default()))
 }

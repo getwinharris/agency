@@ -61,7 +61,6 @@ export interface HostHooks {
   childTurnEnded?: (child: Thread & { parentThreadId: string }, status: ThreadEventTurnStatus, failureReason?: string, turnId?: string) => void;
   moveRequest?: (threadId: string, project: string) => void;
   /** A Cloud child's `thread tell --parent` for its parent on this computer, sent like a Local child's tell. */
-  childTold?: (parent: Thread, childId: string, text: string, queue: boolean) => Promise<unknown>;
 }
 
 export { createKeyedLock };

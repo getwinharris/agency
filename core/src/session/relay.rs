@@ -3,12 +3,12 @@
 //! own records, wakes the other sandbox and calls its `/relay`. This Core keeps each turn report until the website
 //! takes it, and stays awake for it.
 use super::{
-    Local, Manager, Session, SessionState,
+    Local, Manager, Session, SessionState, TellOrigin,
     children::{NOTICE_REPLY_CHARS, changed_or_due, notice, notice_ids, steered, untold},
     history::ApiError,
     thread::{
         Failure, NO_PARENT, archive_under, compact_note, deliver, fail, random_key, record, retire,
-        revive, session_failure, start_error, starting, website_failure,
+        session_failure, start_error, starting, website_failure,
     },
 };
 use axum::{
@@ -54,8 +54,9 @@ fn unconfirmed(why: &str) -> String {
 }
 /// The website's answer to a tell for this thread's parent when it runs on the user's computer: moved there, or never
 /// in Cloud (web/lib/mobile.ts, `subagent`).
+#[cfg(test)]
 const PARENT_ON_COMPUTER: &str = "Not delivered: your parent runs on the user's computer, which this message can't reach. It still gets your reply when this turn ends.";
-const FOR_APP_NOTE: &str = "Queued: your parent runs on the user's computer, so the user's Cloudroom app delivers this while it is open, or when it next opens. Don't send it again. An app that hasn't updated yet never delivers it; your parent still gets your reply when this turn ends.";
+
 const STARTING: &str = "This child is still starting in its own sandbox.";
 /// A relayed `tell --mode queue` ends its request ID with this: the website passes on only the ID and text, and an
 /// older Core ignores it and steers, as before (#1517).
@@ -211,20 +212,15 @@ pub(super) async fn command(
     // website name that thread as the sender, since this caller's session ID means nothing in another sandbox
     // (#177). The app passes on its other commands, and what the website doesn't link, as before: it knows a child
     // the user moved under this caller, or one an older Core had the app start.
-    let (shared, mine, up, own) = {
+    let (shared, mine, up) = {
         let local = m.local.lock().unwrap();
         let session = local.sessions.get(caller);
         let mine = session.is_some_and(|s| s.child_states.contains_key(id));
         let up = to_parent || session.and_then(|s| s.parent_thread()) == Some(id);
-        // The sandbox's own thread: not a child started in it (still one once detached) or a side chat, for which
-        // the website answers as that thread.
-        let own =
-            session.is_some_and(|s| !s.shared_child() && super::children::fork_of(s).is_none());
         (
             session.is_some_and(|s| s.parent_session.is_some()),
             mine,
             up,
-            own,
         )
     };
     let other = shared && !mine;
@@ -309,16 +305,6 @@ pub(super) async fn command(
         }
         Err(ApiError::Network(_)) if up => {
             return Err(fail(StatusCode::BAD_GATEWAY, &unconfirmed("network error")));
-        }
-        // Its parent runs on the user's computer (#247, #1015), which nothing in Cloud reaches: the message waits in
-        // this thread's own records, which the app follows, and the app sends it to the parent it knows. Only for the
-        // sandbox's own thread: the website answered for it, and another session's parent isn't its parent.
-        Err(ApiError::Status(410, message))
-            if action == "tell" && own && message == PARENT_ON_COMPUTER =>
-        {
-            let data = json!({"text":text,"queue":request.ends_with(QUEUE)});
-            let _ = record(m, caller, "parent_tell", data)?;
-            return Ok(Json(json!({"id":id,"state":"queued","note":FOR_APP_NOTE})));
         }
         answer => answer.map_err(|error| website_failure(error, "reach the child"))?,
     };
@@ -581,10 +567,11 @@ async fn receive(
         let refused = super::Error::Conflict("storage unsafe; new execution is blocked");
         return Err(session_failure(refused));
     }
-    // Its own child's report restarts a lost agent too, as its parent's tell does: it waits for that child.
     let report = input.action == "report";
-    if report || from.is_none() {
-        revive(&m, &id, &request, None, !report);
+    // Only the existing server-authorized parent tell can ask to recover a lost
+    // child. Child reports and child-to-parent messages cannot restart it.
+    if input.action == "tell" && from.is_none() {
+        let _ = m.revive_for_tell(&id, &request, TellOrigin::Relayed);
     }
     let answer = deliver(&m, &id, &request, prompt.clone(), true, None, queue).await?;
     let steering = m.receipt(&id, &format!("{request}_steer"));
@@ -1327,9 +1314,9 @@ mod tests {
     }
 
     /// A tell for a parent on the user's computer (#247, #1015) waits in the sandbox thread's own records for the app.
-    /// A child started in that sandbox and a side chat hear the website's refusal: their parent isn't the thread's.
+    /// A local parent tell is refused and never journals an action for the app.
     #[tokio::test]
-    async fn a_tell_for_a_parent_on_the_users_computer_waits_for_the_app() {
+    async fn a_tell_for_a_parent_on_the_users_computer_does_not_queue() {
         let site = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", site.local_addr().unwrap());
         let gone = || async { (StatusCode::GONE, Json(json!({"error":PARENT_ON_COMPUTER}))) };
@@ -1380,23 +1367,7 @@ mod tests {
                     .collect::<Vec<_>>()
             }
         };
-        let answer = command(
-            &m,
-            "own",
-            "parent",
-            "tell",
-            Some("halfway"),
-            true,
-            Some("t1_queue"),
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            (answer.0["state"].as_str(), answer.0["note"].as_str()),
-            (Some("queued"), Some(FOR_APP_NOTE))
-        );
-        assert_eq!(told("own").await, [json!({"text":"halfway","queue":true})]);
-        for id in ["kid", "side"] {
+        for id in ["own", "kid", "side"] {
             let refused = command(&m, id, "parent", "tell", Some("halfway"), true, None)
                 .await
                 .unwrap_err();

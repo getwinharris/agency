@@ -588,6 +588,22 @@ fn restart_reason(status: Option<&str>) -> String {
     format!("Cloudroom restarted{how} while this ran; its result is unknown.")
 }
 
+/// Revival is available only through a related local tell or the existing
+/// authenticated relay tell handler, never through command JSON.
+enum TellOrigin<'a> {
+    Local(&'a str),
+    Relayed,
+}
+
+enum CommandOrigin<'a> {
+    Direct,
+    RelatedMessage(Option<&'a str>),
+    TellRevival {
+        tell: &'a str,
+        origin: TellOrigin<'a>,
+    },
+}
+
 impl Manager {
     pub fn open(config: Config) -> io::Result<Arc<Self>> {
         let mut local = Local::open(&config.state_dir)?;
@@ -2201,11 +2217,10 @@ impl Manager {
         input: Value,
         held: bool,
     ) -> Result<Receipt> {
-        self.command_from(id, request, command, input, held, None)
+        self.command_inner(id, request, command, input, held, CommandOrigin::Direct)
     }
 
-    /// `thread tell`'s commands: `sender` must still reach `id` when the command is accepted, under the same lock,
-    /// since a session continued from a lost one loses its children if that one resumes meanwhile (#1296).
+    /// A related thread can post or steer a message, not run an ordinary user Resume.
     pub(crate) fn command_from(
         self: &Arc<Self>,
         id: &str,
@@ -2214,6 +2229,46 @@ impl Manager {
         input: Value,
         held: bool,
         sender: Option<&str>,
+    ) -> Result<Receipt> {
+        if !matches!(command, "prompt" | "steer") {
+            return Err(Error::Conflict("unsupported related-thread command"));
+        }
+        self.command_inner(
+            id,
+            request,
+            command,
+            input,
+            held,
+            CommandOrigin::RelatedMessage(sender),
+        )
+    }
+
+    /// A parent's tell may recover its lost child once per undelivered message.
+    /// Unlike explicit user Resume, this operation has no authority to lift a Stop.
+    fn revive_for_tell(
+        self: &Arc<Self>,
+        id: &str,
+        tell: &str,
+        origin: TellOrigin<'_>,
+    ) -> Result<Receipt> {
+        self.command_inner(
+            id,
+            format!("{tell}_wake"),
+            "resume",
+            json!({}),
+            false,
+            CommandOrigin::TellRevival { tell, origin },
+        )
+    }
+
+    fn command_inner(
+        self: &Arc<Self>,
+        id: &str,
+        request: String,
+        command: &str,
+        input: Value,
+        held: bool,
+        origin: CommandOrigin<'_>,
     ) -> Result<Receipt> {
         enum Next {
             None,
@@ -2230,12 +2285,34 @@ impl Manager {
         let (receipt, next) = {
             let mut local = self.local.lock().unwrap();
             let session = local.sessions.get(id).ok_or(Error::NotFound)?;
+            if let CommandOrigin::TellRevival { tell, origin } = &origin {
+                // The website has already authorized relayed tells. A local parent
+                // must still own the child now, not merely when it sent the tell.
+                if let TellOrigin::Local(sender) = origin
+                    && children::may_tell(&local, sender, id) != Some(true)
+                {
+                    return Err(Error::Conflict(children::NOT_IN_TREE));
+                }
+                // Same lock as receipt append and Stop. Never accept a wake using
+                // a snapshot taken before a Stop, archive or delivery landed.
+                let lost =
+                    session.state == SessionState::ProcessLost || session.failed_start().is_some();
+                if !lost || session.queue_paused || session.archived {
+                    return Err(Error::Conflict("tell cannot revive this session"));
+                }
+                if session.receipts.contains_key(*tell)
+                    || session.receipts.contains_key(&format!("{tell}_steer"))
+                {
+                    return Err(Error::Conflict("tell already has a delivery receipt"));
+                }
+            }
             if let Some(receipt) = Self::retry(session, &request, command, &input)? {
                 return Ok(receipt);
             }
-            // A tell's resume needs its sender above the target (#1629), checked as it is accepted.
-            let reach = sender.map(|sender| children::may_tell(&local, sender, id));
-            if reach.is_some_and(|r| r.is_none() || (command == "resume" && r == Some(false))) {
+            // Revalidate local related messages as they are accepted (#1296).
+            if let CommandOrigin::RelatedMessage(Some(sender)) = origin
+                && children::may_tell(&local, sender, id).is_none()
+            {
                 return Err(Error::Conflict(children::NOT_IN_TREE));
             }
             if !local.journal.writable() {

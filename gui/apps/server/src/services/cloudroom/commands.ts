@@ -150,8 +150,6 @@ class CloudroomService {
   set childTurnEnded(fn) { this.host.hooks.childTurnEnded = fn; }
   get moveRequest() { return this.host.hooks.moveRequest; }
   set moveRequest(fn) { this.host.hooks.moveRequest = fn; }
-  get childTold() { return this.host.hooks.childTold; }
-  set childTold(fn) { this.host.hooks.childTold = fn; }
 
   // Runtime & connections
   me() { return this.rt.me(); }

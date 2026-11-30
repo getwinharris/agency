@@ -6,7 +6,9 @@
 //! `thread fork` asks the app the same way to fork this thread into a new Cloud thread; without an answer there is no
 //! fork. Only the user forks to their Mac, from the app.
 //! `spawn --top-level` asks the website to start a top-level thread instead, with no link back (ADR 0267).
-use super::{Manager, SessionState, relay};
+#[cfg(test)]
+use super::SessionState;
+use super::{Manager, TellOrigin, relay};
 use crate::preview::Peer;
 use axum::{
     Json, Router,
@@ -1148,7 +1150,7 @@ async fn tell(
     }
     let request = format!("tell_{key}");
     if under {
-        revive(&m, &id, &request, Some(&sender), true);
+        let _ = m.revive_for_tell(&id, &request, TellOrigin::Local(&sender));
     }
     let told = if to_parent {
         "your parent thread"
@@ -1233,35 +1235,6 @@ fn not_running(failure: Failure, told: &str) -> Failure {
          Say what it needed in your reply here instead; the user sees it."
     );
     fail(StatusCode::CONFLICT, &error)
-}
-
-/// A tell from a thread that started this one first restarts its lost agent (a crash after its one automatic
-/// recovery) from its saved chat, as the app's message does (#154, #1629), or starts again one whose start failed
-/// before it existed (#2036). With `unpause` (a tell, not a report), it also resumes one a thread above stopped
-/// (`agent_paused`), so the tell runs. Never one the user stopped or archived, and never for a tell already steered
-/// or queued. `resume` checks that no agent runs, the chat is intact or none was started, and, with `sender`, the
-/// tell's own ancestry, in the step that accepts it; a refusal leaves the tell refused as before.
-pub(super) fn revive(
-    m: &Arc<Manager>,
-    id: &str,
-    request: &str,
-    sender: Option<&str>,
-    unpause: bool,
-) {
-    let local = m.local.lock().unwrap();
-    let lost = (local.sessions.get(id)).is_some_and(|s| {
-        let lost = s.state == SessionState::ProcessLost || s.failed_start().is_some();
-        let parent_stop = unpause && s.queue_paused && s.agent_paused;
-        !s.archived && ((lost && !s.queue_paused) || parent_stop)
-    });
-    drop(local);
-    let sent = [request.to_owned(), format!("{request}_steer")]
-        .iter()
-        .any(|r| m.receipt(id, r).is_some());
-    if lost && !sent {
-        let wake = format!("{request}_wake");
-        let _ = m.command_from(id, wake, "resume", json!({}), false, sender);
-    }
 }
 
 /// A `thread stop` from the thread above, in this sandbox; one relayed from another sandbox has `relay_`. The user's
@@ -2165,6 +2138,160 @@ mod tests {
         not_running, plain, resumed, session_id,
     };
     use serde_json::json;
+
+    struct RevivalFixture(std::path::PathBuf);
+
+    impl Drop for RevivalFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn revival_fixture(name: &str) -> (RevivalFixture, std::sync::Arc<super::Manager>) {
+        use super::{Manager, SessionState};
+        use crate::{config::Config, runtime::Kind};
+        use std::{fs, os::unix::fs::DirBuilderExt, time::Duration};
+
+        let fixture = RevivalFixture(
+            std::env::temp_dir().join(format!("cloudroom-revive-{name}-{}", std::process::id(),)),
+        );
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&fixture.0)
+            .unwrap();
+        let m = Manager::open(Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            token: String::new(),
+            state_dir: fixture.0.clone(),
+            repository: fixture.0.clone(),
+            api_url: None,
+            store: "test".into(),
+            instance: None,
+            account_home: fixture.0.clone(),
+            default_harness: Kind::Codex,
+            harnesses: Default::default(),
+            storage: None,
+            rpc_timeout: Duration::from_secs(1),
+            diagnostic_upload: Duration::from_secs(1),
+            previous_exit_wait: Duration::ZERO,
+        })
+        .unwrap();
+        {
+            let mut local = m.local.lock().unwrap();
+            for (id, parent) in [
+                ("parent", None),
+                ("unrelated", None),
+                ("local-child", Some("parent")),
+                ("relayed-child", Some("parent")),
+            ] {
+                let start = json!({
+                    "request_id": "start",
+                    "command": "start",
+                    "state": "completed",
+                    "input": {"parent_session": parent}
+                });
+                local.append(id, "receipt", start, None).unwrap();
+                let idle = json!({"state":SessionState::Idle});
+                local.append(id, "state", idle, None).unwrap();
+            }
+        }
+
+        (fixture, m)
+    }
+
+    #[tokio::test]
+    async fn a_new_user_stop_dominates_an_in_flight_parent_tell() {
+        use super::{SessionState, TellOrigin};
+
+        let (_fixture, m) = revival_fixture("stop");
+        for (id, origin) in [
+            ("local-child", TellOrigin::Local("parent")),
+            ("relayed-child", TellOrigin::Relayed),
+        ] {
+            m.command(id, "parent_stop_first".into(), "stop", json!({}))
+                .unwrap();
+            {
+                let local = m.local.lock().unwrap();
+                assert!(local.sessions[id].queue_paused);
+                assert!(local.sessions[id].agent_paused);
+            }
+            // Imported code could see a parent-owned pause before the user Stop.
+            // Force that exact acceptance order without sleeps or a running agent.
+            m.command(
+                id,
+                "196b79cf-ad81-45fc-8805-c7f50cbef4a0".into(),
+                "stop",
+                json!({}),
+            )
+            .unwrap();
+            let wake = m.revive_for_tell(id, "tell_example", origin);
+            assert!(wake.is_err(), "{id} accepted a stale wake");
+            assert!(m.receipt(id, "tell_example_wake").is_none());
+            {
+                let local = m.local.lock().unwrap();
+                assert!(local.sessions[id].queue_paused);
+                assert!(!local.sessions[id].agent_paused);
+                assert_eq!(local.sessions[id].state, SessionState::Idle);
+            }
+            m.command(id, "explicit-resume".into(), "resume", json!({}))
+                .unwrap();
+            assert!(!m.local.lock().unwrap().sessions[id].queue_paused);
+        }
+    }
+
+    #[tokio::test]
+    async fn only_authorized_undelivered_tells_reach_lost_child_preflight() {
+        use super::{SessionState, TellOrigin};
+        use crate::session::{Error, children::NOT_IN_TREE};
+
+        let (_fixture, m) = revival_fixture("preflight");
+        let id = "local-child";
+        {
+            let mut local = m.local.lock().unwrap();
+            local
+                .append(
+                    id,
+                    "state",
+                    json!({"state":SessionState::ProcessLost}),
+                    None,
+                )
+                .unwrap();
+        }
+        for caller in ["", "unrelated"] {
+            assert!(matches!(
+                m.revive_for_tell(id, "outside", TellOrigin::Local(caller)),
+                Err(Error::Conflict(NOT_IN_TREE))
+            ));
+            assert!(m.receipt(id, "outside_wake").is_none());
+        }
+        // Both allowed tell origins still reach the existing preflight, which fails
+        // safely without starting anything: the fixture has no native chat or harness.
+        for origin in [TellOrigin::Local("parent"), TellOrigin::Relayed] {
+            assert!(matches!(
+                m.revive_for_tell(id, "fresh", origin),
+                Err(Error::Conflict(
+                    "saved conversation is unavailable; inspect session recovery before retrying"
+                ))
+            ));
+            assert!(m.receipt(id, "fresh_wake").is_none());
+        }
+        let previous = json!({
+            "request_id": "delivered",
+            "command": "prompt",
+            "state": "completed",
+            "input": {"text":"fixture only"}
+        });
+        m.local
+            .lock()
+            .unwrap()
+            .append(id, "receipt", previous, None)
+            .unwrap();
+        assert!(matches!(
+            m.revive_for_tell(id, "delivered", TellOrigin::Relayed),
+            Err(Error::Conflict("tell already has a delivery receipt"))
+        ));
+        assert!(m.receipt(id, "delivered_wake").is_none());
+    }
 
     #[test]
     fn child_list_accepts_scoped_history_and_rejects_other_targets() {

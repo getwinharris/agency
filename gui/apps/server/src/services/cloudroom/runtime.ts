@@ -16,7 +16,6 @@ import { CodexAccounts } from "./codex-accounts.js";
 import { uploadInParts } from "./fork.js";
 import { CloudGitError, savedWorkspacePath } from "./git.js";
 import { GpuApprovals } from "./gpu.js";
-import { ComputerPicks } from "./computer-picks.js";
 import { CloudHostBridge, createKeyedLock, TELEMETRY_ID_FILE_NAME } from "./host-bridge.js";
 import { noteWake } from "./previews.js";
 import { cloudRepository, workspaceName, type ProjectCopyJob } from "./project-copy.js";
@@ -158,7 +157,6 @@ export class CloudRuntime implements SyncHost {
 
   readonly secrets: CloudSecrets;
   readonly gpuApprovals: GpuApprovals;
-  readonly computerPicks: ComputerPicks;
   readonly sandboxes: SandboxDirectory;
   readonly codexAccounts: CodexAccounts;
   readonly threadStates: CloudThreadStates;
@@ -224,7 +222,6 @@ export class CloudRuntime implements SyncHost {
       return skip;
     };
     this.gpuApprovals = new GpuApprovals(host.deps, (body) => this.sandboxes.gpu(body));
-    this.computerPicks = new ComputerPicks(host.deps, (threadId) => host.getThread(threadId)?.providerId);
     this.codexAccounts = new CodexAccounts(
       (body, account) => this.sandboxes.codexAccounts(body, account),
       () => this.sandboxes.account(),

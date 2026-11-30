@@ -50,8 +50,6 @@ export class CloudChildren {
   private readonly threadRequests = new Set<string>();
   private readonly told = new Map<string, unknown>();
   private delivering?: Promise<void>;
-  /** Each parent's Cloud child tells still going out, in order (tellParent). */
-  private readonly telling = new Map<string, Promise<void>>();
 
   constructor(private readonly rt: CloudRuntime, private readonly hooks: ChildrenHooks) {}
 
@@ -344,34 +342,6 @@ export class CloudChildren {
       return;
     }
     this.rt.host.hooks.childTurnEnded?.({ ...thread, parentThreadId: thread.parentThreadId }, status, error, turn);
-  }
-
-  /** A Cloud child's `thread tell --parent` when its parent runs on this computer, which nothing in Cloud reaches
-   *  (#247, #1015): Core left it in the child's records (core/src/session/relay.rs). The record names no thread, so
-   *  only the parent saved here gets it. Sent once, after the record is saved as read, like a turn's report, and one
-   *  at a time per parent, so it hears them in the order its child sent them. */
-  tellParent(childId: string, data: unknown): void {
-    const parentId = this.rt.host.getThread(childId)?.parentThreadId;
-    // Core's own limits on a tell (MAX_PROMPT): the record comes from a sandbox whose agent could write anything.
-    const input = z.object({ text: z.string().refine((text) => text.trim() !== "" && Buffer.byteLength(text, "utf8") <= 262_144), queue: z.boolean().optional() }).safeParse(data);
-    if (!parentId || !input.success) return;
-    const { text, queue = false } = input.data;
-    const send = async () => {
-      // A Teleport either way refuses sends until it lands: wait for it, for up to 10 minutes.
-      for (let waits = 0; this.moving(parentId) && waits < 300 && !this.rt.stopped; waits++) await new Promise((resolve) => setTimeout(resolve, 2000));
-      if (this.moving(parentId)) throw new Error("its parent was still moving after 10 minutes");
-      const parent = this.rt.host.getThread(parentId);
-      if (!parent || parent.archivedAt || parent.deletedAt) return;
-      // A Cloud parent (a stale move mark, one sharing a sandbox, or a Teleport that landed there) shows on every computer
-      // of the account: only the child's home sends it, and never to another account's thread.
-      const saved = isCloudThread(parent) ? binding(this.rt.host.db, parentId) : null;
-      if (isCloudThread(parent) && (!saved || !this.rt.isHome(childId) || await this.rt.otherAccountThread(saved))) return;
-      await this.rt.host.hooks.childTold?.(parent, childId, text, queue);
-    };
-    const next: Promise<void> = (this.telling.get(parentId) ?? Promise.resolve()).then(send)
-      .catch((error: unknown) => this.rt.host.warn("A Cloud child's message to its parent was not delivered", error, { threadId: parentId, childId }))
-      .finally(() => { if (this.telling.get(parentId) === next) this.telling.delete(parentId); });
-    this.telling.set(parentId, next);
   }
 
   /** A parent moving either way holds its children's reports until it lands. Teleport to Local closes the Cloud session
