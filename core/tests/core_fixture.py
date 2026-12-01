@@ -1365,7 +1365,8 @@ class RecoveryTests(unittest.TestCase):
     def test_a_relayed_report_whose_steer_died_with_the_agent_is_queued(self):
         # A report steered into a turn whose agent then died was taken as delivered, so the parent never heard of it.
         self.seed(); self.start(); self.ready()
-        self.prompt("running", "hold")
+        # This test kills the fake agent with os._exit(), so start no detached writer.
+        self.prompt("running", "hold-turn")
         self.wait(lambda: self.status()["state"] == "running", "running turn")
         (self.repo / "steer-die").touch()
         report = {"request_id": "n_kid", "action": "report", "child": "thr_kid", "state": "completed", "reply": "done"}
