@@ -6,6 +6,15 @@ rust-version = "1.89"
 license = "Apache-2.0"
 publish = false
 
+[features]
+# Explicitly opt in to the separate loopback staging example. Production
+# serve-web never constructs the sender even if this feature is built.
+signup-smtp-staging = ["dep:lettre"]
+
+[[example]]
+name = "signup-smtp-staging"
+required-features = ["signup-smtp-staging"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -24,13 +33,14 @@ tokio-stream = "0.1"
 # Already built through axum; named here for preview tunnels (HTTP upgrades).
 hyper = { version = "1", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+lettre = { version = "=0.11.24", optional = true, default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Also used by Tokio and ring. Use the platform's file flags for site snapshots.
 libc = "0.2"
 
-# The SMTP adapter is confined to the synthetic loopback harness. Ordinary
-# serve-web builds cannot construct it or turn on email-code signup.
+# Standard unit tests retain the fixture coverage without enabling an
+# executable staging route in the ordinary production build.
 [target.'cfg(unix)'.dev-dependencies]
 lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }

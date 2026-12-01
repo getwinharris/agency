@@ -4,6 +4,8 @@ mod accounts;
 mod admin;
 mod admin_store;
 mod inquiry;
+#[cfg(feature = "signup-smtp-staging")]
+pub mod signup_staging;
 #[cfg(test)]
 mod tests;
 

@@ -1,4 +1,4 @@
-//! Synthetic loopback SMTP submission; kept out of ordinary serve-web builds.
+//! Synthetic loopback SMTP submission for test and explicit staging builds.
 use super::{DeliveryFailed, Sender, hex_char, normalize_email};
 use lettre::{
     Address, Message,
@@ -12,13 +12,14 @@ use lettre::{
 use std::{cell::Cell, net::SocketAddr, time::Duration};
 use tokio::{runtime::Handle, time::timeout};
 
+const RECIPIENT: &str = "member@example.test";
 const FROM: &str = "noreply@bapx.in";
 const SUBJECT: &str = "Your bapX signup verification code";
 const MAX_DEADLINE: Duration = Duration::from_secs(15);
 
 // Deliberately not Debug: the transport, body, auth and relay replies must
 // never turn into diagnostics. Only a fixed outcome leaves this boundary.
-struct LoopbackSmtpSender {
+pub(super) struct LoopbackSmtpSender {
     relay: SocketAddr,
     tls: TlsParameters,
     credentials: Credentials,
@@ -26,6 +27,18 @@ struct LoopbackSmtpSender {
 }
 
 impl LoopbackSmtpSender {
+    pub(super) fn for_catcher(relay: SocketAddr, ca_pem: &[u8]) -> Result<Self, DeliveryFailed> {
+        let root = Certificate::from_pem(ca_pem).map_err(|_| DeliveryFailed::Rejected)?;
+        Self::new(
+            relay,
+            &relay.ip().to_string(),
+            Some(root),
+            "fixture-user".to_owned(),
+            "fixture-pass".to_owned(),
+            Duration::from_secs(5),
+        )
+    }
+
     fn new(
         relay: SocketAddr,
         tls_name: &str,
@@ -120,7 +133,8 @@ impl Sender for LoopbackSmtpSender {
         attempt_id: &str,
         code: &str,
     ) -> Result<(), DeliveryFailed> {
-        if normalize_email(address).as_deref() != Some(address)
+        if address != RECIPIENT
+            || normalize_email(address).as_deref() != Some(address)
             || code.len() != 6
             || !code.bytes().all(|byte| byte.is_ascii_digit())
             || attempt_id.len() != 32
@@ -164,7 +178,6 @@ mod tests {
         },
     };
 
-    const RECIPIENT: &str = "member@example.test";
     const ATTEMPT: &str = "bc532bb2c2465b40f7fffc4708011223";
     const CODE: &str = "123901";
     const READ_CAP: usize = 4096;
@@ -324,6 +337,7 @@ mod tests {
         acceptor: TlsAcceptor,
         mode: Mode,
         observed: oneshot::Sender<Observed>,
+        capture: Option<oneshot::Sender<String>>,
     ) {
         let (mut tcp, address) = listener.accept().await.unwrap();
         assert!(address.ip().is_loopback());
@@ -390,8 +404,26 @@ mod tests {
         assert!(AsRef::<str>::as_ref(&from.email) == FROM);
         assert!(from.name.as_deref() == Some("bapX Accounts"));
         assert!(AsRef::<str>::as_ref(&mailbox("To: ").email) == RECIPIENT);
-        assert!(body.contains(CODE));
-        assert!(body.contains(&format!("Message-ID: <signup-{ATTEMPT}@bapx.in>")));
+        if let Some(capture) = capture {
+            let code = body
+                .lines()
+                .find_map(|line| line.strip_prefix("Your bapX signup verification code is "))
+                .and_then(|line| line.split_once('.').map(|(code, _)| code))
+                .expect("fixture code line");
+            assert_eq!(code.len(), 6);
+            assert!(code.bytes().all(|byte| byte.is_ascii_digit()));
+            let attempt = body
+                .lines()
+                .find_map(|line| line.strip_prefix("Message-ID: <signup-"))
+                .and_then(|line| line.strip_suffix("@bapx.in>"))
+                .expect("fixture message id");
+            assert_eq!(attempt.len(), 32);
+            assert!(attempt.bytes().all(hex_char));
+            capture.send(code.to_owned()).unwrap();
+        } else {
+            assert!(body.contains(CODE));
+            assert!(body.contains(&format!("Message-ID: <signup-{ATTEMPT}@bapx.in>")));
+        }
         assert!(!body.contains("fixture-pass"));
         observed
             .send(Observed {
@@ -421,7 +453,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (observed, receipt) = oneshot::channel();
-        let server = tokio::spawn(fixture(listener, cert.acceptor(), mode, observed));
+        let server = tokio::spawn(fixture(listener, cert.acceptor(), mode, observed, None));
         let sender = LoopbackSmtpSender::new(
             address,
             host,
@@ -505,6 +537,162 @@ mod tests {
         )
         .await;
         assert!(observed.data);
+    }
+
+    async fn exercise_signup_over_smtp(mode: Mode, accepted: bool) {
+        use crate::web::{APEX, APEX_ORIGIN, Site, accounts::Accounts, router_with_accounts};
+        use axum::http::{StatusCode, header};
+        use serde_json::{Value, json};
+
+        const PASSWORD: &str = "fixture-only disposable member password";
+        let cert = CertFixture::create();
+        let root = cert.0.join("site");
+        let data = cert.0.join("data");
+        for page in [
+            "index.html",
+            "privacy/index.html",
+            "mediahub/index.html",
+            "docs/index.html",
+        ] {
+            let path = root.join(page);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "disposable signup fixture").unwrap();
+        }
+        let mut site = Site::open(&root, &data).unwrap();
+        site.accounts = Some(Accounts::open(&data).unwrap());
+        let site = Arc::new(site);
+
+        let relay = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let relay_address = relay.local_addr().unwrap();
+        let (observed, receipt) = oneshot::channel();
+        let (capture, code) = oneshot::channel();
+        let smtp = tokio::spawn(fixture(
+            relay,
+            cert.acceptor(),
+            mode,
+            observed,
+            Some(capture),
+        ));
+        let signup = super::super::open_staging(
+            Arc::clone(&site),
+            relay_address,
+            &fs::read(cert.0.join("ca.pem")).unwrap(),
+        )
+        .unwrap();
+        let routes = super::super::super::signup_routes(Some(Arc::clone(&signup)));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router_with_accounts(site, routes))
+                .await
+                .unwrap();
+        });
+
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap();
+        let post = |path: &str| {
+            client
+                .post(format!("{base}/api/auth/{path}"))
+                .header(header::HOST, APEX)
+                .header(header::ORIGIN, APEX_ORIGIN)
+        };
+        let begin = post("signup/code/request")
+            .json(&json!({"email": RECIPIENT}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(begin.status(), StatusCode::ACCEPTED);
+        assert_eq!(begin.headers()[header::CACHE_CONTROL], "no-store");
+        let cookie = begin.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let begin: Value = begin.json().await.unwrap();
+        let flow = begin["flow"].as_str().unwrap();
+        assert_eq!(begin, json!({"flow": flow}));
+        let code = timeout(Duration::from_secs(3), code)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            timeout(Duration::from_secs(2), receipt)
+                .await
+                .unwrap()
+                .unwrap()
+                .data
+        );
+        // The code is in the catcher even if the TCP session did not observe
+        // the relay's final acknowledgement. Wait for the real sender outcome
+        // to reach the proof store, not just for the mailbox bytes.
+        drop(
+            timeout(Duration::from_secs(8), signup.requests.acquire_many(2))
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+        let finish = || {
+            post("signup/code/finish")
+                .header(header::COOKIE, &cookie)
+                .json(&json!({
+                    "email": RECIPIENT, "flow": flow, "code": code, "password": PASSWORD
+                }))
+        };
+        let finished = finish().send().await.unwrap();
+        if accepted {
+            assert_eq!(finished.status(), StatusCode::CREATED);
+            let member: Value = finished.json().await.unwrap();
+            assert_eq!(
+                member,
+                json!({"id": member["id"], "identifier": RECIPIENT, "role": "member"})
+            );
+        } else {
+            assert_eq!(finished.status(), StatusCode::BAD_REQUEST);
+        }
+        assert_eq!(
+            finish().send().await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+        let login = post("sign-in")
+            .json(&json!({"identifier": RECIPIENT, "password": PASSWORD}))
+            .send()
+            .await
+            .unwrap();
+        if accepted {
+            assert_eq!(login.status(), StatusCode::OK);
+            assert_eq!(login.json::<Value>().await.unwrap()["role"], "member");
+        } else {
+            assert_eq!(login.status(), StatusCode::UNAUTHORIZED);
+        }
+
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
+        if matches!(mode, Mode::LostDataAck) {
+            smtp.abort();
+            assert!(smtp.await.unwrap_err().is_cancelled());
+        } else {
+            timeout(Duration::from_secs(2), smtp)
+                .await
+                .unwrap()
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn an_accepted_smtp_code_creates_one_disposable_member_via_http() {
+        exercise_signup_over_smtp(Mode::Accept, true).await;
+    }
+
+    #[tokio::test]
+    async fn caught_smtp_bytes_without_acceptance_are_not_registration_proof() {
+        exercise_signup_over_smtp(Mode::DataRefused, false).await;
+        exercise_signup_over_smtp(Mode::LostDataAck, false).await;
     }
 
     #[test]
