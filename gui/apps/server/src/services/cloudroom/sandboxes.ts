@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile, type ChildProcess } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { access, chmod, constants, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
@@ -997,6 +997,22 @@ export class SandboxDirectory {
 
   /** Aborted by each reset (#1940): requests sent before an account switch or sign-out never fill the next one's state. */
   private session = new AbortController();
+  private environmentKey = randomBytes(32);
+
+  // An opaque freshness marker, not authentication. It reveals neither the
+  // account ID nor its credential and changes on reconnect or token renewal.
+  private revisionFor(account: SandboxAccount): string {
+    return createHmac("sha256", this.environmentKey)
+      .update(JSON.stringify([account.website, account.userId, account.token]))
+      .digest("hex");
+  }
+
+  async environmentRevision(accountId?: string): Promise<string | null> {
+    const session = this.session.signal;
+    const account = await this.account();
+    if (!account || session.aborted || (accountId !== undefined && account.userId !== accountId)) return null;
+    return this.revisionFor(account);
+  }
   /** Binds login work to the account signed in now, or nowhere once `signal` is aborted (#1940). */
   private async bind(signal = this.session.signal): Promise<AccountRequest> {
     const account = await this.account();
@@ -1006,10 +1022,14 @@ export class SandboxDirectory {
   }
 
   /** `only` sends the request solely for that account, so a login started under one account never reaches another. */
-  private async call(body: Record<string, unknown>, path = "sandboxes", only?: AccountRequest): Promise<unknown> {
+  private async call(body: Record<string, unknown>, path = "sandboxes", only?: AccountRequest, environmentRevision?: string): Promise<unknown> {
     // A reset cancels it, unless the caller bound it to an account itself. Either way, a late reply changes no state.
     const session = this.session.signal, cancel = only?.signal ?? session;
     const account = await this.account();
+    cancelled(cancel);
+    if (environmentRevision !== undefined && (!account || this.revisionFor(account) !== environmentRevision)) {
+      throw new CloudroomError(ACCOUNT_CHANGED, 409, "cloud_environment_account_changed");
+    }
     if (!account) throw new CloudroomError("Sign in to Cloudroom to use cloud sandboxes.", 401);
     // Checked and sent with the same read, so an A → B → A switch can't send A's request as B.
     if (only) check(only, account);
@@ -1573,6 +1593,7 @@ export class SandboxDirectory {
   reset(): void {
     this.session.abort(new CloudroomError(ACCOUNT_CHANGED));
     this.session = new AbortController();
+    this.environmentKey = randomBytes(32);
     cancelMcpSignIns();
     this.signIns = null;
     this.mcpNames = null;
@@ -1772,10 +1793,23 @@ export class SandboxDirectory {
   }
 
   /** The account's Cloud environment, shared with the website: variables (names only), repos, and the setup script. */
-  async environment(request: CloudEnvironmentRequest | McpChange): Promise<CloudEnvironment> {
-    const environment = environmentSchema.parse(await this.call(request, "environment"));
-    this.mcpNames = environment.mcp;
-    return environment;
+  async environment(request: CloudEnvironmentRequest | McpChange, revision?: string): Promise<CloudEnvironment> {
+    const session = this.session.signal;
+    try {
+      const environment = environmentSchema.parse(await this.call(request, "environment", undefined, revision));
+      cancelled(session);
+      if (revision !== undefined && await this.environmentRevision() !== revision) {
+        throw new CloudroomError(ACCOUNT_CHANGED, 409, "cloud_environment_account_changed");
+      }
+      cancelled(session);
+      this.mcpNames = environment.mcp;
+      return environment;
+    } catch (error) {
+      if (revision !== undefined && session.aborted) {
+        throw new CloudroomError(ACCOUNT_CHANGED, 409, "cloud_environment_account_changed");
+      }
+      throw error;
+    }
   }
 
   async autoDelete(body: { action: "get" | "deleted" } | { action: "set"; days: number | null }): Promise<unknown> {

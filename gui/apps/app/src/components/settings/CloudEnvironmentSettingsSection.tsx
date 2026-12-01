@@ -34,8 +34,7 @@ export const errorText = (error: unknown) => (error instanceof Error ? error.mes
 export function CloudEnvironmentSettingsSection() {
   const connection = useCloudroomConnection(true, { freshOnMount: true });
   // Do not allow a cached account to start upstream queries before this screen
-  // receives a successful local status sample. This gates mounting and cache
-  // identity only; the existing service still uses its current account session.
+  // receives a fresh status sample with the matching account session marker.
   const verified = connection.isSuccess && connection.isFetchedAfterMount
     ? connection.data
     : undefined;
@@ -72,7 +71,9 @@ export function CloudEnvironmentSettingsSection() {
           {privateStatus}
         </p>
       </Card>
-      {accountId ? <CloudroomAccountEnvironment key={accountId} accountId={accountId} /> : (
+      {accountId && verified?.environmentRevision ? <CloudroomAccountEnvironment
+        key={verified.environmentRevision} accountId={accountId} revision={verified.environmentRevision}
+      /> : (
         <Card
           icon="Cloud"
           title="Cloudroom account"
@@ -83,17 +84,17 @@ export function CloudEnvironmentSettingsSection() {
   );
 }
 
-function CloudroomAccountEnvironment({ accountId }: { accountId: string }) {
+function CloudroomAccountEnvironment({ accountId, revision }: { accountId: string; revision: string }) {
   const queryClient = useQueryClient();
-  const environmentKey = [...ENVIRONMENT_KEY, accountId];
+  const environmentKey = [...ENVIRONMENT_KEY, accountId, revision];
   const environment = useQuery({
     queryKey: environmentKey,
-    queryFn: ({ signal }) => sdk.cloudroom.environment(signal),
+    queryFn: ({ signal }) => sdk.cloudroom.environment(signal, revision),
     refetchInterval: 15_000,
     retry: false,
   });
   const saved = (data: CloudEnvironment) => queryClient.setQueryData(environmentKey, data);
-  const update = useMutation({ mutationFn: (change: CloudEnvironmentChange) => sdk.cloudroom.updateEnvironment(change), onSuccess: saved });
+  const update = useMutation({ mutationFn: (change: CloudEnvironmentChange) => sdk.cloudroom.updateEnvironment(change, revision), onSuccess: saved });
   const data = environment.data;
 
   return (
@@ -123,8 +124,8 @@ function CloudroomAccountEnvironment({ accountId }: { accountId: string }) {
           <GitlabCard accountId={accountId} />
           <SkillsCard accountId={accountId} />
           <McpCard accountId={accountId} inCloud={data.mcp} onSaved={saved} />
-          <VariablesCard environment={data} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
-          <ReposCard accountId={accountId} repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
+          <VariablesCard environment={data} revision={revision} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
+          <ReposCard accountId={accountId} revision={revision} repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
           <SetupScriptCard setup={data.setup} keys={data.variables.map((variable) => variable.name)} onSave={(setup) => update.mutateAsync({ action: "setup", setup })} />
           <CommitEmailCard email={data.commitEmail} onSave={(email) => update.mutateAsync({ action: "commitEmail", email })} />
         </>
@@ -365,11 +366,13 @@ function RepoSyncLine({ synced }: { synced: number }) {
 
 function VariablesCard({
   environment,
+  revision,
   busy,
   onChange,
   onImported,
 }: {
   environment: CloudEnvironment;
+  revision: string;
   busy: boolean;
   onChange: (change: CloudEnvironmentChange) => Promise<unknown>;
   onImported: (data: CloudEnvironment) => void;
@@ -380,7 +383,7 @@ function VariablesCard({
   const [value, setValue] = useState("");
   // Scans this Mac's shell on open, so keys the cloud lacks show up without a click.
   const mac = useQuery({ queryKey: ["cloudroom-mac-variables"], queryFn: ({ signal }) => sdk.cloudroom.macVariables(signal), retry: false });
-  const importKeys = useMutation({ mutationFn: (names: string[]) => sdk.cloudroom.importMacVariables(names), onSuccess: onImported });
+  const importKeys = useMutation({ mutationFn: (names: string[]) => sdk.cloudroom.importMacVariables(names, revision), onSuccess: onImported });
   const saved = new Set(environment.variables.map((variable) => variable.name));
   const missing = (mac.data?.names ?? []).filter((macName) => !saved.has(macName));
   const locked = busy || importKeys.isPending;
@@ -743,13 +746,13 @@ const RECENT_REPOS = 8;
 /** `owner/name` from a GitHub link, or the text as typed. */
 const repoFromText = (text: string) => text.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").split(/[/?#]/).slice(0, 2).join("/").replace(/\.git$/i, "");
 
-function ReposCard({ accountId, repos, busy, onChange }: { accountId: string; repos: string[]; busy: boolean; onChange: (change: CloudEnvironmentChange) => Promise<unknown> }) {
+function ReposCard({ accountId, revision, repos, busy, onChange }: { accountId: string; revision: string; repos: string[]; busy: boolean; onChange: (change: CloudEnvironmentChange) => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   // The account's GitHub repos, most recently pushed first.
   const github = useQuery({
-    queryKey: ["cloudroom-github-repos", accountId],
-    queryFn: () => sdk.cloudroom.updateEnvironment({ action: "githubRepos" }),
+    queryKey: ["cloudroom-github-repos", accountId, revision],
+    queryFn: () => sdk.cloudroom.updateEnvironment({ action: "githubRepos" }, revision),
     staleTime: 5 * 60_000,
     retry: false,
   });

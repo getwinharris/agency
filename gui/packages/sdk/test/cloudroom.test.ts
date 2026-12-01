@@ -45,3 +45,30 @@ it("marks a skill settings write as local-only so an older server cannot accept 
     { path: "/api/v1/cloudroom/account/skills", body: { auto: false, localOnly: true } },
   ]);
 });
+
+it("carries the displayed environment revision and falls back only to a verified status", async () => {
+  const calls: [string, string | null][] = [];
+  let current: string | null = "b".repeat(64);
+  const sdk = createRoomSdk({ transport: createHttpTransport({
+    runtime: "node", baseUrl: "http://localhost:1234", fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      calls.push([path, new Headers(init?.headers).get("x-bapx-environment-revision")]);
+      return path.endsWith("/account")
+        ? Response.json({ environmentRevision: current })
+        : Response.json({ variables: [], setup: "", mcp: [], repoSync: [] });
+    },
+  }) });
+  const shown = "a".repeat(64);
+  await sdk.cloudroom.updateEnvironment({ action: "setup", setup: "# benign" }, shown);
+  await sdk.cloudroom.importMacVariables(["FIXTURE"], shown);
+  await sdk.cloudroom.environment();
+  current = null;
+  await expect(sdk.cloudroom.environment()).rejects.toThrow("Refresh the Cloudroom account");
+  expect(calls).toEqual([
+    ["/api/v1/cloudroom/account/environment", shown],
+    ["/api/v1/cloudroom/account/environment/mac", shown],
+    ["/api/v1/cloudroom/account", null],
+    ["/api/v1/cloudroom/account/environment", "b".repeat(64)],
+    ["/api/v1/cloudroom/account", null],
+  ]);
+});

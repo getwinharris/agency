@@ -18,6 +18,7 @@ export const cloudroomStatusSchema = z.object({
   selfHosted: z.boolean().optional(),
   // The local status route carries this identity even for sandbox-only accounts.
   account: z.object({ id: z.string().uuid() }).nullish().catch(null),
+  environmentRevision: z.string().regex(/^[a-f0-9]{64}$/).nullish().catch(null),
   signedOut: z.boolean().optional(),
   storage: z.object({
     enabled: z.boolean(), level: z.enum(["normal", "low_space", "blocked"]),

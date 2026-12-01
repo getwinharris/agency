@@ -65,6 +65,11 @@ jobs:
           pnpm --filter @cloudroom/app exec vitest run --config vitest.config.ts --maxWorkers=2 src/components/layout/AppLayout.tools-breadcrumbs.test.ts src/views/thread-detail/SplitThreadArea.test.tsx
       - name: Computer Use browser guidance checks
         run: pnpm --filter bb-plugin-computer-use run test server.test.ts
+      - name: Cloudroom account settings scope checks
+        run: |
+          pnpm --filter @cloudroom/app exec vitest run --maxWorkers=2 CloudEnvironmentSettingsSection.test.tsx
+          pnpm --filter @cloudroom/sdk exec vitest run --maxWorkers=2 cloudroom.test.ts
+          pnpm --filter @cloudroom/server exec vitest run --maxWorkers=2 cloudroom-sandboxes.test.ts -t 'keeps environment calls bound|does not accept a deferred environment|requires an account revision|imports a fixture variable'
       - name: App starter tests
         working-directory: starters/app-admin
         run: |

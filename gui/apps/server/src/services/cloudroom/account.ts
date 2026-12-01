@@ -68,6 +68,7 @@ export class CloudroomAccountService {
     const [codex, github] = await Promise.all([hasMacCodexLogin(), macGithubLogin()]);
     return {
       ...status,
+      environmentRevision: status.account?.id ? await cloudroom(this.deps).sandboxes.environmentRevision(status.account.id) : null,
       macAccess: macAccessLevel === null ? null : macAccessLevel !== "off",
       macAccessLevel,
       macAccessLevels: supportedMacAccessLevels,

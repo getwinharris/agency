@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { cloudroom } from "../../src/services/cloudroom/commands.js";
-import { SandboxDirectory } from "../../src/services/cloudroom/sandboxes.js";
+import { SandboxDirectory, type SandboxAccount } from "../../src/services/cloudroom/sandboxes.js";
 import { devProdSyncBlocked } from "../../src/services/cloudroom/protocol.js";
 import { binding, command, saveStatus } from "../../src/services/cloudroom/store.js";
 import { setCopyLogins } from "../../src/services/cloudroom/sync.js";
@@ -19,9 +19,16 @@ import { PERSONAL_PROJECT_ID } from "@cloudroom/domain";
 import { seedEnvironment, seedHostSession, seedProjectWithSource, seedThread, seedThreadRuntimeState } from "../helpers/seed.js";
 import { cloudroomCommands, cloudroomThreads, createThread, getThread, setProjectGitRemoteUrlIfMissing, threads } from "@cloudroom/db";
 import { eq } from "drizzle-orm";
+import { createRoomSdk } from "@cloudroom/sdk/core";
+import { createHttpTransport } from "@cloudroom/sdk/node";
 
 // The Cursor key check runs this computer's Cursor CLI, which rejects the tests' fake keys.
-vi.mock("../../src/services/cloudroom/sandboxes.js", async (original) => ({ ...await original<object>(), cursorKeyRejected: async () => false }));
+vi.mock("../../src/services/cloudroom/sandboxes.js", async (original) => ({
+  ...await original<object>(),
+  cursorKeyRejected: async () => false,
+  // Account-settings import tests must never read the runner's real shell.
+  macVariables: async () => ({ BAPX_QA_FIXTURE: "fixture-value" }),
+}));
 
 const listen = async (server: ReturnType<typeof createServer>) => {
   server.listen(0, "127.0.0.1"); await once(server, "listening");
@@ -1780,5 +1787,109 @@ it.each(["website", "credential"] as const)("never carries copy throttling or de
     vi.unstubAllGlobals();
     if (originalHome === undefined) delete process.env.HOME; else process.env.HOME = originalHome;
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("keeps environment calls bound to the verified account session", async () => {
+  const first: SandboxAccount = {
+    website: "http://127.0.0.1:1", userId: "test-owner-a", token: "fixture-token-a",
+  };
+  let current: SandboxAccount | null = first;
+  const sandboxes = new SandboxDirectory(async () => current);
+  const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ variables: [], setup: "", repos: [], mcp: [] }),
+  );
+  try {
+    const revision = await sandboxes.environmentRevision(first.userId);
+    expect(revision).toMatch(/^[a-f0-9]{64}$/);
+    await expect(sandboxes.environment({ action: "get" }, revision!)).resolves.toMatchObject({ variables: [] });
+    await expect(sandboxes.environment({ action: "setup", setup: "# benign fixture" }, revision!)).resolves.toBeDefined();
+    expect(vendor).toHaveBeenCalledTimes(2);
+
+    current = { ...first, token: "renewed-fixture-token" };
+    await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
+    current = { ...first, userId: "test-owner-b" };
+    sandboxes.reset();
+    await expect(sandboxes.environmentRevision(first.userId)).resolves.toBeNull();
+    await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
+
+    current = first;
+    sandboxes.reset();
+    await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
+    current = null;
+    await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(2);
+  } finally { vendor.mockRestore(); }
+});
+
+
+it("does not accept a deferred environment response after the verified session ends", async () => {
+  const account: SandboxAccount = {
+    website: "http://127.0.0.1:1", userId: "test-owner", token: "fixture-token",
+  };
+  const sandboxes = new SandboxDirectory(async () => account);
+  const revision = await sandboxes.environmentRevision(account.userId);
+  let finish!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => { finish = resolve; });
+  const vendor = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(response)
+    .mockResolvedValueOnce(Response.json({ variables: [], setup: "# current", mcp: [] }));
+  try {
+    const pending = sandboxes.environment({ action: "get" }, revision!);
+    const check = expect(pending).rejects.toMatchObject({ status: 409, code: "cloud_environment_account_changed" });
+    await vi.waitFor(() => expect(vendor).toHaveBeenCalledTimes(1));
+    sandboxes.reset();
+    finish(Response.json({ variables: [], setup: "# previous", mcp: [] }));
+    await check;
+    const current = await sandboxes.environmentRevision(account.userId);
+    expect(current).not.toBe(revision);
+    await expect(sandboxes.environment({ action: "get" }, current!)).resolves.toMatchObject({ setup: "# current" });
+  } finally { vendor.mockRestore(); }
+});
+
+it("requires an account revision on the local environment settings API", async () => {
+  const harness = await createTestAppHarness();
+  try {
+    const path = "/api/v1/cloudroom/account/environment";
+    const response = await harness.app.request(path);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "cloud_environment_account_changed" });
+    const imported = await harness.app.request(path + "/mac", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: ["BAPX_QA_FIXTURE"] }),
+    });
+    expect(imported.status).toBe(409);
+    expect(await imported.json()).toMatchObject({ code: "cloud_environment_account_changed" });
+  } finally { await harness.cleanup(); }
+});
+
+
+it("imports a fixture variable across the matched SDK and local account settings route", async () => {
+  const harness = await createTestAppHarness();
+  const directory = cloudroom(harness.deps).sandboxes;
+  const account = vi.spyOn(directory, "account").mockResolvedValue({
+    website: "http://127.0.0.1:1", userId: "fixture-owner", token: "fixture-only",
+  });
+  const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    expect(String(input)).toBe("http://127.0.0.1:1/api/desktop/environment");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: "set", variables: { BAPX_QA_FIXTURE: "fixture-value" },
+    });
+    return Response.json({ variables: [{ name: "BAPX_QA_FIXTURE", hint: "saved" }], setup: "" });
+  });
+  try {
+    const sdk = createRoomSdk({ transport: createHttpTransport({
+      runtime: "node", baseUrl: "http://localhost", fetch: async (input, init) =>
+        harness.app.request(String(input), init),
+    }) });
+    const revision = await directory.environmentRevision("fixture-owner");
+    expect(revision).toMatch(/^[a-f0-9]{64}$/);
+    const result = await sdk.cloudroom.importMacVariables(["BAPX_QA_FIXTURE"], revision!);
+    expect(result.variables).toEqual([{ name: "BAPX_QA_FIXTURE", hint: "saved" }]);
+    expect(vendor).toHaveBeenCalledOnce();
+    expect(JSON.stringify(result)).not.toContain("fixture-value");
+  } finally {
+    vendor.mockRestore();
+    account.mockRestore();
+    await harness.cleanup();
   }
 });
