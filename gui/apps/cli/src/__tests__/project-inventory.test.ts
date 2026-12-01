@@ -4,7 +4,9 @@ import {
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -13,11 +15,19 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runProjectInventory } from "../project-inventory.js";
+import {
+  diagnoseLocalProject,
+  runProjectInventory,
+} from "../project-inventory.js";
 
 vi.mock("node:fs", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs")>();
-  return { ...original, renameSync: vi.fn(original.renameSync) };
+  return {
+    ...original,
+    openSync: vi.fn(original.openSync),
+    readSync: vi.fn(original.readSync),
+    renameSync: vi.fn(original.renameSync),
+  };
 });
 
 let parent: string;
@@ -221,4 +231,89 @@ describe("project-local inventory", () => {
       );
     },
   );
+});
+
+describe("local project doctor", () => {
+  const reserved = [".agents/map.mmd", ".agents/index.json"];
+
+  it("reports both missing from a nested cwd without creating reports", () => {
+    vi.mocked(openSync).mockClear();
+    expect(diagnoseLocalProject({ cwd: nested })).toEqual({
+      schema: "bapx-project-doctor/v1",
+      selection: { kind: "local", root },
+      status: "action_required",
+      reason: "inventory_out_of_date",
+      reports: reserved.map((path) => ({ path, status: "missing" })),
+      next: "Run bapx-cli project inventory generate from this checkout.",
+    });
+    expect(vi.mocked(openSync)).not.toHaveBeenCalled();
+    expect(existsSync(join(root, ".agents"))).toBe(false);
+  });
+
+  it("distinguishes missing from stale, prefers the canonical root, and never opens source paths", () => {
+    runProjectInventory("generate", nested);
+    expect(diagnoseLocalProject({ cwd: nested })).toEqual({
+      schema: "bapx-project-doctor/v1",
+      selection: { kind: "local", root },
+      status: "healthy",
+      reason: null,
+      reports: reserved.map((path) => ({ path, status: "healthy" })),
+      next: null,
+    });
+    rmSync(join(root, reserved[0]!));
+    const indexPath = join(root, reserved[1]!);
+    const before = readFileSync(indexPath);
+    file(
+      "src/new-folder/changed.ts",
+      "secret-looking source bytes not read by doctor",
+    );
+    git("add", "--", "src/new-folder/changed.ts");
+    vi.mocked(openSync).mockClear();
+    const result = diagnoseLocalProject({ cwd: nested });
+    expect(result.selection).toEqual({ kind: "local", root });
+    expect(result.reports).toEqual([
+      { path: reserved[0], status: "missing" },
+      { path: reserved[1], status: "stale" },
+    ]);
+    expect(result.status).toBe("action_required");
+    expect(vi.mocked(openSync).mock.calls.map(([path]) => path)).toEqual([
+      indexPath,
+    ]);
+    expect(readFileSync(indexPath)).toEqual(before);
+    expect(existsSync(join(root, reserved[0]!))).toBe(false);
+  });
+
+  it("blocks non-generated output without opening beyond the marker prefix", () => {
+    file(reserved[0]!, "unrelated handwritten file " + "x".repeat(6_000));
+    vi.mocked(readSync).mockClear();
+    const result = diagnoseLocalProject({ cwd: nested });
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toBe("inventory_unavailable");
+    expect(result.reports).toEqual([]);
+    expect(JSON.stringify(result)).not.toContain("handwritten");
+    const reads = vi.mocked(readSync).mock.calls;
+    expect(reads).toHaveLength(1);
+    expect((reads[0]![1] as Buffer).length).toBeLessThan(100);
+    expect(existsSync(join(root, reserved[1]!))).toBe(false);
+  });
+
+  it("returns a fixed managed refusal before inspecting any Git root", () => {
+    const managed = diagnoseLocalProject({
+      cwd: join(parent, "does-not-exist"),
+      managedSelection: true,
+    });
+    expect(managed).toMatchObject({
+      selection: { kind: "managed", root: null },
+      status: "blocked",
+      reason: "managed_selection_unsupported",
+      reports: [],
+    });
+    expect(JSON.stringify(managed)).not.toContain(parent);
+    expect(diagnoseLocalProject({ cwd: parent })).toMatchObject({
+      selection: { kind: "local", root: null },
+      status: "blocked",
+      reason: "local_git_unavailable",
+      reports: [],
+    });
+  });
 });

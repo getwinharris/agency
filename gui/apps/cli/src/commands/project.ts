@@ -260,6 +260,54 @@ export function registerProjectCommands(
       }),
     );
 
+  addProjectWorkspaceRoutingOptions(
+    project
+      .command("doctor")
+      .description(
+        "Check the selected local Git project and inventory without writing",
+      )
+      .option("--project <id>", "Managed project selection (not yet supported)")
+      .option("--json", "Print the versioned local diagnostics report")
+      .addHelpText(
+        "after",
+        "\nRun inside the intended local Git checkout. Managed selectors return an unsupported result without local fallback.",
+      ),
+  ).action(
+    action(
+      async (opts: {
+        json?: boolean;
+        project?: string;
+        machine?: string;
+        host?: string;
+        environment?: string;
+      }) => {
+        const { diagnoseLocalProject } =
+          await import("../project-inventory.js");
+        const managedSelection = [
+          opts.project,
+          opts.machine,
+          opts.host,
+          opts.environment,
+        ].some((selector) => selector !== undefined);
+        const report = diagnoseLocalProject({ managedSelection });
+        if (!outputJson(opts, report)) {
+          console.log(`Project doctor: ${report.status}`);
+          if (report.selection.root !== null) {
+            console.log(
+              `Local Git root: ${JSON.stringify(report.selection.root)}`,
+            );
+          }
+          for (const { path, status } of report.reports)
+            console.log(`${path}: ${status}`);
+          if (report.next !== null) console.log(report.next);
+        }
+        process.exitCode = { healthy: 0, action_required: 1, blocked: 2 }[
+          report.status
+        ];
+      },
+    ),
+  );
+
   const source = project
     .command("source")
     .description("Manage project sources");

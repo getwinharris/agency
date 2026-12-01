@@ -64,6 +64,33 @@ has a 5,000-file and 3 MiB limit. The separate Agency `repo inventory` command
 still validates the Agency-specific web architecture and release boundaries.
 
 
+## Project doctor
+
+Diagnose the Git checkout that encloses the current directory, including a
+nested directory. Both CLI names use the same read-only command:
+
+```sh
+bapx-cli project doctor --json
+room-cli project doctor --json
+```
+
+The `bapx-project-doctor/v1` report identifies the selected local Git root
+and the states of `.agents/map.mmd` and `.agents/index.json`. It does not
+read source bodies, print indexed paths, write reports or contact an app
+server. Ambient app connection and project settings do not select the
+checkout. Explicit `--project`, `--machine`, `--host` or `--environment`
+selection is unsupported and returns a blocked report without local fallback.
+
+- `0`: Both reports are healthy.
+- `1`: One or both reports are missing or stale. Run
+  `bapx-cli project inventory generate` from that checkout if approved.
+- `2`: An unsupported selector, unavailable Git checkout, or unsafe or
+  unreadable inventory blocked the check. The fixed `reason` and `next`
+  fields describe the next safe step; no automatic repair is attempted.
+
+This command is not an authenticated managed-project, CRM, hosting or
+domain diagnostic.
+
 ## Approved team handoff
 
 Use the existing [bapX enterprise workflow skill](../../skills/bapx-enterprise-workflow/SKILL.md)
