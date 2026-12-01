@@ -24,6 +24,7 @@ export interface CloudroomStatus {
   storage?: CloudroomStorage | null;
   ready: boolean;
   account: { id: string; email: string } | null;
+  environmentRevision?: string | null;
   /** True only when the saved connection confirms no signed-in Cloudroom account (#872). */
   signedOut?: boolean;
   /** Connected to a core the user hosts, by URL and token, without a Cloudroom account. */
@@ -368,8 +369,8 @@ export interface CloudroomArea {
   copyLoginsNow(): Promise<void>;
   /** Whether DeepAPI is paid from the account's Cloud Credits (Settings → General → DeepAPI). */
   setDeepapi(enabled: boolean): Promise<void>;
-  environment(signal?: AbortSignal): Promise<CloudEnvironment>;
-  updateEnvironment(change: CloudEnvironmentChange): Promise<CloudEnvironment>;
+  environment(signal?: AbortSignal, revision?: string): Promise<CloudEnvironment>;
+  updateEnvironment(change: CloudEnvironmentChange, revision?: string): Promise<CloudEnvironment>;
   autoDelete(signal?: AbortSignal): Promise<AutoDeleteSetting>;
   vps(signal?: AbortSignal): Promise<CloudVps>;
   /** `code` returns the one-time install command; `settings` and `disconnect` return the new state. */
@@ -394,7 +395,7 @@ export interface CloudroomArea {
   /** Names of API keys and tokens set in this Mac's login shell, never their values. */
   macVariables(signal?: AbortSignal): Promise<{ names: string[] }>;
   /** Copies the named variables from this Mac's login shell into the Cloud environment. */
-  importMacVariables(names: string[]): Promise<CloudEnvironment>;
+  importMacVariables(names: string[], revision?: string): Promise<CloudEnvironment>;
   /** This Mac's skills and which of them new cloud threads get. */
   cloudSkills(signal?: AbortSignal): Promise<CloudSkills>;
   /** Adds or removes skills, or sets whether new skills go to the cloud. Uploads in the background. */
@@ -501,6 +502,18 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     method: body === undefined ? "GET" : "POST", signal,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
+  const environment = async (path: "/environment" | "/environment/mac", body?: object, signal?: AbortSignal, revision?: string) => {
+    if (revision === undefined) {
+      const status = await transport.readJson(request("", undefined, signal)) as CloudroomStatus;
+      revision = status.environmentRevision ?? undefined;
+    }
+    if (!revision) throw new Error("Refresh the Cloudroom account before opening its environment settings.");
+    return transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/account${path}`, {
+      method: body === undefined ? "GET" : "POST", signal,
+      headers: { "x-bapx-environment-revision": revision, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })) as Promise<CloudEnvironment>;
+  };
   return {
     claudeAuth: (input, signal) => transport.readJson(request(`/claude${input?.action ? `/${input.action}` : ""}`, input?.action ? { requestId: input.requestId, ...(input.action === "complete" ? { code: input.code, state: input.state } : {}), ...(input.action === "key" ? { apiKey: input.apiKey } : {}), ...(input.action === "token" ? { token: input.token, plan: input.plan, ...(input.follow ? { follow: true } : {}), ...(input.switched ? { switched: input.switched } : {}) } : {}) } : undefined, signal)) as Promise<CloudroomCodexAuth>,
     codexAccounts: (input, signal) => transport.readJson(request("/codex-accounts", input, signal)) as Promise<CodexAccountsResult>,
@@ -545,8 +558,8 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     setCopyLogins: (enabled) => transport.readVoid(request("/copy-logins", { enabled })),
     copyLoginsNow: () => transport.readVoid(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/mac/logins`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })),
     setDeepapi: (enabled) => transport.readVoid(request("/deepapi", { enabled })),
-    environment: (signal) => transport.readJson(request("/environment", undefined, signal)) as Promise<CloudEnvironment>,
-    updateEnvironment: (change) => transport.readJson(request("/environment", change)) as Promise<CloudEnvironment>,
+    environment: (signal, revision) => environment("/environment", undefined, signal, revision),
+    updateEnvironment: (change, revision) => environment("/environment", change, undefined, revision),
     autoDelete: (signal) => transport.readJson(request("/auto-delete", undefined, signal)) as Promise<AutoDeleteSetting>,
     vps: (signal) => transport.readJson(request("/vps", undefined, signal)) as Promise<CloudVps>,
     vpsAction: (input) => transport.readJson(request("/vps", input)) as Promise<CloudVps | { code: string; expiresAt: number; command: string } | { ok: true }>,
@@ -560,7 +573,7 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     inference: () => transport.readJson(request("/inference", {})),
     setAutoDelete: (days) => transport.readJson(request("/auto-delete", { days })) as Promise<AutoDeleteSetting>,
     macVariables: (signal) => transport.readJson(request("/environment/mac", undefined, signal)) as Promise<{ names: string[] }>,
-    importMacVariables: (names) => transport.readJson(request("/environment/mac", { names })) as Promise<CloudEnvironment>,
+    importMacVariables: (names, revision) => environment("/environment/mac", { names }, undefined, revision),
     cloudSkills: (signal) => transport.readJson(request("/skills", undefined, signal)) as Promise<CloudSkills>,
     setCloudSkills: (change) => transport.readJson(request("/skills", change)) as Promise<CloudSkills>,
     macClis: (signal) => transport.readJson(request("/clis", undefined, signal)) as Promise<{ clis: MacCli[] }>,
