@@ -60,10 +60,6 @@ import { useThreadOpenTiming, watchPanelOpen } from "@/lib/perf";
 import type {
   ThreadSecondaryPanel as ThreadSecondaryPanelTab,
 } from "@/components/right-panel/store/tab-model";
-import {
-  PluginDetailPanelContext,
-  usePluginDetailPanelState,
-} from "@/components/plugin/plugin-detail-navigation";
 import { useForkThreadFromMessage } from "@/hooks/useForkThreadFromMessage";
 import { isThreadForkable } from "@cloudroom/client-core";
 import { useRequestEnvironmentAction } from "../../hooks/mutations/environment-mutations";
@@ -608,8 +604,15 @@ export function ThreadDetailView(props: ThreadDetailViewProps) {
 
 function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   const { projectId, threadId } = props;
-  const { isFocused, navigateInPane, onRequestClose, isBoundedPane, paneId } =
-    usePaneContext();
+  const {
+    isFocused,
+    isHidden,
+    navigateInPane,
+    onRequestClose,
+    isBoundedPane,
+    paneId,
+  } = usePaneContext();
+  const isPaneVisible = !isHidden;
   const navigate = useNavigate();
   const setSplitLayout = useSetAtom(splitLayoutAtom);
   useFixedPanelTabsStorageMaintenance();
@@ -682,12 +685,9 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
       isCompactViewport: renderSecondaryPanelAsDrawer,
       threadId,
     });
-  const pluginDetails = usePluginDetailPanelState(threadId, isFocused);
-  const isWorkspacePanelOpen = renderSecondaryPanelAsDrawer
+  const isSecondaryPanelOpen = renderSecondaryPanelAsDrawer
     ? secondaryPanelDrawerVisibility.isDrawerVisible
     : isPersistedSecondaryPanelOpen;
-  const isSecondaryPanelOpen =
-    isWorkspacePanelOpen || pluginDetails.activePluginId !== null;
   const touchFixedPanelTabsState = useTouchFixedPanelTabsState(
     threadId,
     threadId,
@@ -744,10 +744,13 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   );
   const latestPendingInteraction = getLatestPendingInteraction(pendingInteractions);
   const hasPendingInteraction = latestPendingInteraction !== null;
-  // A GPU request is a card at the end of the chat, not a form in place of the composer.
+  // Chat-card requests (GPU approvals, browser control setup) sit at the end of the chat, not in place of the composer.
   const chatCardInteraction =
     latestPendingInteraction?.origin?.kind === "plugin" &&
-    isChatCardPluginInteraction(latestPendingInteraction.origin.pluginId)
+    isChatCardPluginInteraction(
+      latestPendingInteraction.origin.pluginId,
+      latestPendingInteraction.origin.rendererId,
+    )
       ? latestPendingInteraction
       : null;
   const { data: queuedMessagesForEditEligibility = [] } =
@@ -1201,10 +1204,13 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   const waitingCommands = activeBackgroundCommands.filter((row) =>
     isBackgroundCommandTaskType(row.taskType),
   );
+  // A Local Codex edit stops its commands first, like Stop (#1774).
+  const sentMessageEditStopsCommands =
+    thread?.providerId === "codex" && thread.executionTarget !== "cloud";
   const sentMessageEditWaitsForBackgroundWork =
     activeWorkflows.length > 0 ||
     (thread?.activeBackgroundAgentCount ?? 0) > 0 ||
-    activeBackgroundCommands.length > 0;
+    (activeBackgroundCommands.length > 0 && !sentMessageEditStopsCommands);
   const canEditSentMessages =
     canOfferSentMessageEdit && !sentMessageEditWaitsForBackgroundWork;
   const sentMessageEditEntryRef = useRef({ canEditSentMessages, thread });
@@ -1416,7 +1422,10 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   const hostFileLinksAvailable = isCloudThread || Boolean(thread?.environmentId);
   const { mutate: openCloudFile } = useOpenCloudFile(threadId);
   // Cloud threads have no environment, so chat resolves relative file links against the sandbox checkout.
-  const cloudThreadState = useCloudroomThread(threadId, isCloudThread);
+  const cloudThreadState = useCloudroomThread(
+    threadId,
+    isCloudThread && isPaneVisible,
+  );
   const { mutate: archiveThread } = useArchiveThreadAndChildren();
   const setRootComposeProjectId = useSetRootComposeProjectId();
   // Free's Cloud used up before this thread ever started (David, 2026-11-26): its first message moves to a new Local
@@ -1435,7 +1444,7 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   }, [archiveThread, displayedTimelineRows, navigate, setRootComposeProjectId, thread]);
   const cloudWorkspace = useCloudroomThreadWorkspace(
     threadId,
-    isCloudThread && Boolean(cloudThreadState.data?.sessionId),
+    isCloudThread && isPaneVisible && Boolean(cloudThreadState.data?.sessionId),
   );
   const timelineWorkspaceRootPath =
     environment?.path ?? cloudWorkspace.data?.path ?? undefined;
@@ -1483,7 +1492,7 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
     threadId,
   });
   const {
-    closePanel: closeWorkspacePanel,
+    closePanel: closeSecondaryPanel,
     openCommitDiff: openGitDiffCommitDestination,
     openCompactDrawer,
     openDiffFile: openGitDiffFileDestination,
@@ -1507,11 +1516,6 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
     openPersistedWorkspaceFile,
     togglePersistedPanel: toggleDefaultPersistedSecondaryPanel,
   });
-  const dismissPluginDetails = pluginDetails.dismiss;
-  const closeSecondaryPanel = useCallback(() => {
-    dismissPluginDetails();
-    closeWorkspacePanel();
-  }, [dismissPluginDetails, closeWorkspacePanel]);
   const panelSnapshot = useRef({
     open: isSecondaryPanelOpen,
     state: fixedPanelTabsState.secondary,
@@ -1530,14 +1534,8 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
         return JSON.stringify({ ...state, tabs: state.tabs.map((t) => t.kind) });
       });
     }
-    if (pluginDetails.activePluginId !== null) closeSecondaryPanel();
-    else toggleWorkspacePanel();
-  }, [
-    pluginDetails.activePluginId,
-    closeSecondaryPanel,
-    threadId,
-    toggleWorkspacePanel,
-  ]);
+    toggleWorkspacePanel();
+  }, [threadId, toggleWorkspacePanel]);
   const fixedTabDestinations = useMemo(
     () => [
       createThreadInfoFixedTabDestination(() =>
@@ -1932,10 +1930,6 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
     [closeTerminal, removeFixedTerminalTab, threadId],
   );
   const handleCloseWindowRequest = useCallback(() => {
-    if (pluginDetails.activePluginId !== null) {
-      pluginDetails.close(pluginDetails.activePluginId);
-      return true;
-    }
     if (!isSecondaryPanelOpen) {
       return false;
     }
@@ -1958,7 +1952,6 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
     closeTab,
     handleCloseTerminalTab,
     isSecondaryPanelOpen,
-    pluginDetails,
   ]);
   useAppCommandHandler("panel.toggle", () => {
     if (!isFocused) return false;
@@ -2029,7 +2022,7 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
       ? workStatusResponse.failure
       : undefined;
   const pullRequestQuery = useEnvironmentPullRequest(thread?.environmentId, {
-    enabled: canUseGitUi && environment !== undefined,
+    enabled: canUseGitUi && environment !== undefined && isPaneVisible,
   });
   const queryClient = useQueryClient();
   const cloudTurnRunning =
@@ -2271,8 +2264,10 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   useThreadOpenTiming(
     threadId,
     thread !== undefined && !isThreadTimelinePending,
+    isPaneVisible,
   );
   useThreadReadTracking({
+    active: isPaneVisible,
     markThreadRead,
     thread,
   });
@@ -2722,9 +2717,12 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   );
 
   if (threadQueryState.status === "loading") {
-    return <RouteLoadingSkeleton isBoundedPane={isBoundedPane} />;
+    return isPaneVisible ? (
+      <RouteLoadingSkeleton isBoundedPane={isBoundedPane} />
+    ) : null;
   }
   if (!thread) {
+    if (!isPaneVisible) return null;
     const body =
       error instanceof BbHttpError
         ? (error.body as {
@@ -2978,7 +2976,9 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
         return (
           <LazyThreadTerminalPanel
             autoFocus={
-              tab.id === activeFixedSecondaryTabId && shouldAutoFocusTerminal
+              isPaneVisible &&
+              tab.id === activeFixedSecondaryTabId &&
+              shouldAutoFocusTerminal
             }
             canCreateTerminal={canCreateTerminal}
             isPanelOpen={isSecondaryPanelOpen}
@@ -2995,7 +2995,9 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
         return (
           <LazyNewTabPage
             autoFocus={
-              tab.id === activeFixedSecondaryTabId && shouldAutoFocusNewTab
+              isPaneVisible &&
+              tab.id === activeFixedSecondaryTabId &&
+              shouldAutoFocusNewTab
             }
             projectId={projectId ?? undefined}
             environmentId={thread.environmentId ?? null}
@@ -3400,9 +3402,10 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
         <PluginThreadPanelNavigationProvider
           openThreadPanel={handleOpenTimelinePluginPanel}
         >
-          <PluginDetailPanelContext.Provider value={pluginDetails}>
+          {/* Marks the thread so a plugin can style its own thread (the Director's messages). */}
+          <div className="contents" data-thread-view={thread.id}>
             {threadDetailContent}
-          </PluginDetailPanelContext.Provider>
+          </div>
         </PluginThreadPanelNavigationProvider>
       </ThreadProviderContext.Provider>
     </>
