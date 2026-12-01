@@ -62,3 +62,14 @@ There is no Docker, daemon, API, remote-project or Enterprise lookup. The Mermai
 view is bounded to the first two folder levels and 100 folders; the full index
 has a 5,000-file and 3 MiB limit. The separate Agency `repo inventory` command
 still validates the Agency-specific web architecture and release boundaries.
+
+
+## Approved team handoff
+
+Use the existing [bapX enterprise workflow skill](../../skills/bapx-enterprise-workflow/SKILL.md)
+with the local project inventory. The [Project skills guide](configuration.md#bapx-enterprise-workflow-skill)
+explains checkout catalog lookup and native discovery. If the user authorizes
+a handoff to a known project thread, confirm its project and use the existing
+`bapx-cli thread show THREAD_ID --no-pr --json` and
+`bapx-cli thread tell THREAD_ID --message-file PATH` commands as supported.
+No scan, share, scheduled run, GitHub write, or hosted entitlement is implied.
