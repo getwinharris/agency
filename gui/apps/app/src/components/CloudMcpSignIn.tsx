@@ -9,7 +9,7 @@ export const MAC_MCP_KEY = ["cloudroom-mac-mcp"];
 const WAIT_MS = 5 * 60_000;
 
 /** One-time cloud sign-ins to MCP servers: opens the server's sign-in page, then checks every 2 s until the cloud has it. */
-export function useMcpSignIn() {
+export function useMcpSignIn(queryKey: readonly string[] = MAC_MCP_KEY) {
   const [waiting, setWaiting] = useState<{ name: string; until: number } | null>(null);
   const start = useMutation({
     mutationFn: (name: string) => sdk.cloudroom.startMcpSignIn(name),
@@ -19,7 +19,7 @@ export function useMcpSignIn() {
     },
   });
   const servers = useQuery({
-    queryKey: MAC_MCP_KEY,
+    queryKey,
     queryFn: ({ signal }) => sdk.cloudroom.macMcpServers(signal),
     refetchInterval: waiting ? 2_000 : false,
     retry: false,

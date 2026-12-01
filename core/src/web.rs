@@ -32,6 +32,7 @@ const APP: &str = "app.bapx.in";
 const APEX_ORIGIN: &str = "https://bapx.in";
 const MEDIAHUB_ORIGIN: &str = "https://mediahub.bapx.in";
 const INQUIRY_PATH: &str = "/api/mediahub/inquiries";
+pub(crate) const OPERATOR_ID: &str = "00000000-0000-4000-8000-000000000000";
 const MAX_INQUIRY_BYTES: usize = 16 * 1024;
 const MAX_STATIC_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -138,7 +139,10 @@ impl Site {
 }
 
 fn router(site: Site) -> Router {
-    let state = Arc::new(site);
+    router_with_accounts(Arc::new(site), accounts::routes())
+}
+
+fn router_with_accounts(state: Arc<Site>, account_routes: Router<Arc<Site>>) -> Router {
     let router = Router::new()
         .route("/healthz", get(health))
         .route("/favicon.svg", get(favicon))
@@ -146,7 +150,7 @@ fn router(site: Site) -> Router {
             INQUIRY_PATH,
             post(inquiry::accept).layer(DefaultBodyLimit::max(MAX_INQUIRY_BYTES)),
         )
-        .nest("/api/auth", accounts::routes())
+        .nest("/api/auth", account_routes)
         .nest("/api/admin", admin::routes())
         .fallback(static_page)
         .with_state(Arc::clone(&state));
@@ -258,6 +262,9 @@ fn static_path(name: &str, path: &str) -> Option<PathBuf> {
             _ => None,
         };
     }
+    if relative.starts_with("brand/guided-workspace/") {
+        return matches!(name, APEX | "www.bapx.in").then(|| relative.into());
+    }
     if relative == "site.css" || relative.starts_with("brand/") {
         return Some(relative.into());
     }
@@ -358,6 +365,8 @@ async fn static_page(
     };
     let head = method == Method::HEAD;
     let is_mediahub_home = path == Path::new("mediahub/index.html");
+    let guided_workspace = path.starts_with("brand/guided-workspace");
+    let guided_document = guided_workspace && content_type.starts_with("text/html");
     let Ok(Ok((size, body))) = tokio::task::spawn_blocking(move || {
         let file = site.root.join(path).canonicalize()?;
         if !file.starts_with(&site.root) || !file.is_file() {
@@ -396,6 +405,21 @@ async fn static_page(
         "public, max-age=3600"
     };
     let mut response = static_response(Body::from(body), size, content_type, cache);
+    if guided_workspace {
+        let headers = response.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".parse().unwrap());
+        if guided_document {
+            headers.insert(header::X_FRAME_OPTIONS, "SAMEORIGIN".parse().unwrap());
+            headers.insert(
+                header::CONTENT_SECURITY_POLICY,
+                "frame-ancestors 'self'; sandbox allow-scripts; connect-src 'none'; form-action 'none'"
+                    .parse()
+                    .unwrap(),
+            );
+            headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
+            headers.insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+        }
+    }
     if protected_page {
         let headers = response.headers_mut();
         headers.insert(

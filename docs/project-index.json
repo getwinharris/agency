@@ -123,16 +123,20 @@
   },
   "release": {
     "workflow": ".github/workflows/web.yml",
+    "smoke_verifier": "gui/apps/cli/scripts/repository-web-verification.mjs",
     "smoke_driver": "deploy/deploy-web.sh",
     "image": "deploy/web.Dockerfile"
   },
   "workspace_config": "gui/pnpm-workspace.yaml",
   "sources": {
     "workflows": [
+      ".github/workflows/android-emulator-qa.yml",
       ".github/workflows/app.yml",
       ".github/workflows/core.yml",
       ".github/workflows/desktop-packages.yml",
+      ".github/workflows/dynamic-pilot.yml",
       ".github/workflows/source-inventory.yml",
+      ".github/workflows/update-audit.yml",
       ".github/workflows/web.yml"
     ],
     "rust_entry_points": [
@@ -156,7 +160,13 @@
       "core/src/site_release_tests.rs",
       "core/src/sync/mod.rs",
       "core/src/web.rs",
-      "core/src/workspace/mod.rs"
+      "core/src/workspace/mod.rs",
+      "core/src/workspace_access.rs",
+      "core/src/workspace_access_tests.rs"
+    ],
+    "device_access": [
+      "core/src/api/device_access.rs",
+      "core/src/api/device_access_tests.rs"
     ],
     "web_runtime_sources": [
       "core/src/web/accounts.rs",
@@ -166,16 +176,18 @@
       "core/src/web/admin_tests.rs",
       "core/src/web/inquiry.rs",
       "core/src/web/published.rs",
+      "core/src/web/signup_service.rs",
+      "core/src/web/signup_service/smtp.rs",
       "core/src/web/tests.rs"
     ],
     "web_sources": [
+      "gui/apps/www/src/GUIDED-WORKSPACE.md",
       "gui/apps/www/src/admin/pages.ts",
       "gui/apps/www/src/auth/pages.ts",
       "gui/apps/www/src/brand.ts",
       "gui/apps/www/src/build.ts",
       "gui/apps/www/src/docs/markdown.ts",
       "gui/apps/www/src/docs/pages.ts",
-      "gui/apps/www/src/landing-tour.ts",
       "gui/apps/www/src/landing.ts",
       "gui/apps/www/src/mediahub/pages.ts",
       "gui/apps/www/src/mediahub/portfolio.ts",

@@ -246,6 +246,20 @@ export function registerProjectCommands(
   const project = program
     .command("project")
     .description("Inspect and manage projects");
+  project
+    .command("inventory <operation>")
+    .description("Generate or check the local Git project map and source index")
+    .addHelpText(
+      "after",
+      "\nOperations: generate, check, map, index. Run inside the local Git checkout.",
+    )
+    .action(
+      action(async (operation: string) => {
+        const { runProjectInventory } = await import("../project-inventory.js");
+        process.stdout.write(runProjectInventory(operation));
+      }),
+    );
+
   const source = project
     .command("source")
     .description("Manage project sources");

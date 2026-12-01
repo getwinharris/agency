@@ -157,6 +157,11 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     ["Show Ultra effort levels", "ultracode ultra reasoning effort thinking parallel agents codex claude"],
   ]),
   ...entries("cloud-environment", "Cloud environment", [
+    ["bapX Agent Cloud", "managed cloud coming soon availability hosting"],
+    ["Private Core", "self-hosted core own server connection readiness"],
+  ]),
+  ...entries("cloud-environment", "Cloudroom account environment", [
+    ["Cloudroom account environment", "upstream cloudroom account configuration"],
     ["Auth my agents in the cloud automatically", "copy logins claude codex auth credentials mac"],
     ["GitHub", "account token gh push pr"],
     ["API keys", "secrets environment variables env tokens"],

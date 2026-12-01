@@ -55,6 +55,11 @@ def fixture():
             turn = p['clientUserMessageId']
             send({'method': 'turn/started', 'params': {'threadId': native, 'turn': {'id': turn, 'status': 'inProgress'}}})
             result = {'turn': {'id': turn}}
+            if p['input'][0].get('text') == 'verify managed session':
+                send({'id':v['id'],'result':result})
+                send({'method':'item/agentMessage/delta','params':{'threadId':native,'turnId':turn,'itemId':'proof','delta':'managed fixture ready'}})
+                send({'method':'turn/completed','params':{'threadId':native,'turn':{'id':turn,'status':'completed'}}})
+                continue
             if p['input'][0].get('text') == 'verify attachments':
                 images = [Path(item['path']).read_bytes() for item in p['input'] if item['type'] == 'localImage']
                 files = [Path(item['text'][16:-1]).read_bytes() for item in p['input']
@@ -93,7 +98,8 @@ def wait(check, label, timeout=30):
 
 
 def main():
-    assert os.geteuid() == 0 and sys.argv[1:] in (['--disposable'], ['--disposable', '--mixed']), 'Explicit disposable VM only'
+    assert os.geteuid() == 0 and sys.argv[1:] in (['--disposable'], ['--disposable', '--mixed'], ['--disposable', '--managed-device']), 'Explicit disposable VM only'
+    managed = '--managed-device' in sys.argv
     mixed = '--mixed' in sys.argv
     agent = pwd.getpwnam('cr-disk-test'); service = pwd.getpwnam('cr-service-test')
     unit = 'cloudroom-storage-e2e-' + secrets.token_hex(4)
@@ -121,8 +127,10 @@ def main():
     run('runuser', '-u', agent.pw_name, '--', 'git', 'init', '-q', str(work))
     # An owner-local disposable PostgreSQL; no production data/credentials.
     token = secrets.token_hex(24)
-    from fake_api import FakeApi
-    api = FakeApi(token, 'disk-fixture')
+    api = None
+    if not managed:
+        from fake_api import FakeApi
+        api = FakeApi(token, 'disk-fixture')
     policy = dict(agent_uid=agent.pw_uid, agent_gid=agent.pw_gid,
                   cache_dir=str(cache), cgroup_root='/sys/fs/cgroup/system.slice/'+unit+'.service/agents',
                   warning_bytes=200*1024*1024, pause_bytes=100*1024*1024, resume_bytes=160*1024*1024)
@@ -131,17 +139,17 @@ def main():
     env.write_text('\n'.join([f'CLOUDROOM_TOKEN={token}',f'CLOUDROOM_STORAGE_POLICY={policy_file}',f'CLOUDROOM_STATE_DIR={state}',
         f'CLOUDROOM_REPOSITORY={work}',f'CLOUDROOM_ACCOUNT_HOME={home}',f'CLOUDROOM_CODEX_HOME={home}/.codex',
         f'CLOUDROOM_CODEX_BINARY={tools}/storage_e2e.py', 'CLOUDROOM_MODEL=fixture','CLOUDROOM_LISTEN=127.0.0.1:19842',
-        'CLOUDROOM_STORE=disk-fixture',f'CLOUDROOM_API_URL={api.url}'])+'\n')
+        'CLOUDROOM_STORE=disk-fixture', 'CLOUDROOM_LOCAL_HISTORY=1' if managed else f'CLOUDROOM_API_URL={api.url}'])+'\n')
     if mixed:
         with env.open('a') as f:
             f.write(f'CLOUDROOM_PI_BINARY={tools}/pi_fixture.py\nCLOUDROOM_PI_HOME={home}/.pi/agent\nCLOUDROOM_PI_MODEL=fixture\nCLOUDROOM_PI_PROVIDER=fixture\n')
     env.chmod(0o600)
     def ticks():
         return list(work.glob('ticks-*')) + list(work.glob('*.ticks'))
-    def request(method, path, body=None, status=200):
+    def request(method, path, body=None, status=200, credential=token):
         c=http.client.HTTPConnection('127.0.0.1',19842,timeout=5)
         c.request(method,path,body if isinstance(body,bytes) else json.dumps(body) if body is not None else None,
-                  {'Authorization':'Bearer '+token,'Content-Type':'application/octet-stream' if isinstance(body,bytes) else 'application/json'})
+                  {'Authorization':'Bearer '+credential,'Content-Type':'application/octet-stream' if isinstance(body,bytes) else 'application/json'})
         r=c.getresponse();text=r.read();c.close(); assert r.status==status,(r.status,text)
         return json.loads(text)
     def ready():
@@ -157,16 +165,106 @@ def main():
         except FileNotFoundError:return True
     checks=[]
     def passed(text):checks.append(text);print('PASS:',text,flush=True)
-    try:
-        write_as_agent(work/'large-output',300)
-        (work/'large-output').unlink()
-        run('runuser','-u',service.pw_name,'--','sh','-c','echo protected > '+str(state/'probe'))
-        passed('agent writes use actual filesystem capacity, without the former fixed test quota')
-        run('systemd-run','--unit='+unit,'--property=User='+service.pw_name,'--property=Group='+service.pw_name,
+    def launch():
+        run('systemd-run','--unit='+unit, *(['--collect'] if managed else []),'--property=User='+service.pw_name,'--property=Group='+service.pw_name,
             '--property=Delegate=yes','--property=AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_KILL',
             '--property=CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_KILL','--property=NoNewPrivileges=yes',
             '--property=KillMode=control-group',f'--property=BindPaths={base}/tmp:/tmp {base}/var-tmp:/var/tmp {base}/code:/code',
             '--property=EnvironmentFile='+str(env),str(tools/'cloudroom'))
+
+    def managed_checks():
+        # Provision both workspaces through the operator API before enabling device access.
+        launch()
+        wait(ready,'protected local-history Core ready')
+        for workspace in ['device-project', 'operator-project']:
+            request('POST','/v1/sessions',{'request_id': 'provision-'+workspace, 'workspace':workspace},202)
+        run('systemctl','stop',unit)
+        wait(lambda: subprocess.run(['systemctl','show',unit,'-p','LoadState','--value'],
+                                    capture_output=True,text=True).stdout.strip()=='not-found',
+             'disposable service released before restart')
+        binding = {'core_id':'device-fixture','workspace_id':'device-project',
+                   'account_id':'0890b410-a341-4c01-a94d-c4b219cba0db'}
+        device = 'bapx-device-v1.' + secrets.token_hex(32)
+        digest = hashlib.sha256(device.encode()).hexdigest()
+        registry = state / 'device-access.json'
+        def private_json(path, data):
+            temporary = path.with_suffix('.tmp')
+            with temporary.open('x') as file:
+                os.fchmod(file.fileno(),0o600)
+                os.fchown(file.fileno(),service.pw_uid,service.pw_gid)
+                json.dump(data,file)
+            temporary.replace(path)
+        def set_grants(grants):
+            private_json(registry,{'version':1,'binding':binding,'grants':grants})
+        now = int(time.time())
+        private_json(state / 'device-owner.json',binding)
+        set_grants({digest:{'issued_at':now-1,'expires_at':now+240}})
+        with env.open('a') as file:
+            file.write(f'CLOUDROOM_INSTANCE=device-fixture\nBAPX_CORE_DEVICE_ACCESS_FILE={registry}\n')
+        launch()
+        wait(ready,'protected managed-device Core ready')
+        def get(path,status=200):
+            # request() opens a fresh TCP connection each time, including reconnect.
+            return request('GET',path,status=status,credential=device)
+        sid = request('POST','/v1/sessions',{'request_id':'device-flow'},202,credential=device)['session_id']
+        uri = f'/v1/sessions/{sid}'
+        request('POST',uri+'/prompts',{'request_id':'device-turn','text':'verify managed session'},202,credential=device)
+        wait(lambda: get(uri)['session']['receipts'].get('device-turn',{}).get('state')=='completed',
+             'synthetic device turn completed')
+        history = get(uri+'/events')['events']
+        assert 'managed fixture ready' in json.dumps(history)
+        later_history = get(uri+'/events')['events']
+        assert later_history[:len(history)] == history
+        assert len(history) >= 2
+
+        def first_stream_record(after=None):
+            headers = {'Authorization': 'Bearer ' + device, 'Accept': 'text/event-stream'}
+            if after is not None:
+                headers['Last-Event-ID'] = str(after)
+            with_stream = http.client.HTTPConnection('127.0.0.1', 19842, timeout=5)
+            try:
+                with_stream.request('GET', uri+'/stream?after=0', headers=headers)
+                response = with_stream.getresponse()
+                assert response.status == 200, response.status
+                assert response.getheader('Content-Type').startswith('text/event-stream')
+                deadline = time.monotonic() + 5
+                fields = {}
+                while time.monotonic() < deadline:
+                    line = response.readline(65537)
+                    assert line and len(line) <= 65536, 'unexpected SSE EOF or oversized line'
+                    if line in (b'\n', b'\r\n'):
+                        if fields.get('event') == 'record':
+                            return int(fields['id']), json.loads(fields['data'])
+                        fields.clear()
+                    elif b':' in line and not line.startswith(b':'):
+                        key, value = line.decode().rstrip('\r\n').split(':', 1)
+                        fields[key] = value.removeprefix(' ')
+                raise AssertionError('managed-device stream did not return a complete record')
+            finally:
+                with_stream.close()
+
+        seen_id, seen = first_stream_record()
+        assert seen == history[0] and seen_id == seen['sequence'], (seen_id, seen)
+        resumed_id, resumed = first_stream_record(after=seen_id)
+        assert resumed == history[1] and resumed_id == resumed['sequence'] > seen_id, (resumed_id, resumed)
+        sessions = {entry['session_id'] for entry in get('/v1/sessions')['sessions']}
+        assert sid in sessions and 'cr_provision-operator-project' not in sessions
+        get('/v1/sessions/cr_provision-operator-project',403)
+        get('/v1/dashboard',403)
+        set_grants({})
+        get('/v1/sessions',401)
+        assert session(sid)['receipts']['device-turn']['state']=='completed'
+        assert session('cr_provision-operator-project')
+        passed('protected local-history Core started with a scoped device, retained history on reconnect and resumed SSE at the next record, revoked it, and preserved operator access')
+    try:
+        if managed:
+            managed_checks()
+            return
+        write_as_agent(work/'large-output',300)
+        (work/'large-output').unlink()
+        run('runuser','-u',service.pw_name,'--','sh','-c','echo protected > '+str(state/'probe'))
+        passed('agent writes use actual filesystem capacity, without the former fixed test quota')
+        launch()
         wait(ready,'protected core ready')
         assert 'agent_remaining_bytes' not in request('GET','/v1/health')['storage']
         passed('protected service starts with actual free space and delegated workload groups')
@@ -379,8 +477,8 @@ def main():
         raise
     finally:
         subprocess.run(['systemctl','stop',unit],capture_output=True,timeout=20)
-        api.close()
-        evidence=ROOT/'private/storage-e2e.json';evidence.parent.mkdir(exist_ok=True)
+        if api is not None: api.close()
+        evidence=ROOT/'private'/('managed-device-e2e.json' if managed else 'storage-e2e.json');evidence.parent.mkdir(exist_ok=True)
         evidence.write_text(json.dumps({'checks':checks,'fixture':True,'harnesses':['codex','pi'] if mixed else ['codex'],'root':str(base)},indent=2))
         os.chown(evidence.parent,ROOT.stat().st_uid,ROOT.stat().st_gid)
         os.chown(evidence,ROOT.stat().st_uid,ROOT.stat().st_gid)

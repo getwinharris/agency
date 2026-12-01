@@ -32,3 +32,33 @@ Local installed-daemon start, stop, and uninstall operations are flags on
 `bapx-cli thread spawn --machine-inputs <json>` configures either an explicit
 `--new-machine` or the machine provider owned by a composed
 `--environment-provider`; a composition rejects separate machine selectors.
+
+## Local project inventory
+
+From any directory inside a local Git checkout:
+
+```sh
+bapx-cli project inventory generate
+bapx-cli project inventory check
+room-cli project inventory map
+room-cli project inventory index
+```
+
+Both command names share one implementation. `generate` writes a Mermaid
+directory outline to `.agents/map.mmd` and a versioned JSON path list to
+`.agents/index.json` at the Git root. It refuses handwritten reports and links.
+`check` is read-only and exits nonzero on missing or stale output. `map` and
+`index` write only to standard output. Use a stable, owner-controlled checkout.
+Each report is replaced atomically, but the pair is not a single transaction;
+if publication stops between reports, `check` detects the mismatch. Rerun
+`generate` to repair it once the checkout is stable.
+
+Reports use allowlisted tracked source names and common manifests from Git,
+checking that the current paths are ordinary files in that checkout. They
+exclude untracked files, hidden directories or files (including `.git` and
+`.env`), credential-named or generated/vendor paths, symlinks and submodule
+entries. The implementation reads source names and metadata, not source bytes.
+There is no Docker, daemon, API, remote-project or Enterprise lookup. The Mermaid
+view is bounded to the first two folder levels and 100 folders; the full index
+has a 5,000-file and 3 MiB limit. The separate Agency `repo inventory` command
+still validates the Agency-specific web architecture and release boundaries.
