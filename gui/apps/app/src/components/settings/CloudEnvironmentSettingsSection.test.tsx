@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     cloudSkills: vi.fn(),
     macMcpServers: vi.fn(),
     macVariables: vi.fn(),
+    importMacVariables: vi.fn(),
     macClis: vi.fn(),
   };
   return { connection: vi.fn(), cloudroom };
@@ -42,6 +43,8 @@ vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
 
 const accountA = { id: "8aab32bf-b697-47e0-b7d3-9868c039930a" };
 const accountB = { id: "1af80e45-03f1-45fd-9a81-f40b0e7a24d0" };
+const revisionA = "a".repeat(64);
+const revisionB = "b".repeat(64);
 const disconnected = {
   account: null,
   error: "Sign in to use it",
@@ -61,6 +64,7 @@ const privateReady = {
 const vendor = (account = accountA) => ({
   ...disconnected,
   account,
+  environmentRevision: account.id === accountA.id ? revisionA : revisionB,
   error: null,
   ready: true,
   signedOut: false,
@@ -199,7 +203,7 @@ it("separates established vendor controls and saves only there", async () => {
   expect(
     screen.queryByText(/already installed|subscribe|upgrade|checkout/i),
   ).toBeNull();
-  expect(mocks.cloudroom.environment).toHaveBeenCalled();
+  expect(mocks.cloudroom.environment).toHaveBeenCalledWith(expect.any(AbortSignal), revisionA);
   const script = await screen.findByLabelText("Setup script");
   fireEvent.change(script, { target: { value: "# updated fixture" } });
   fireEvent.click(screen.getByRole("button", { name: "Save script" }));
@@ -207,7 +211,7 @@ it("separates established vendor controls and saves only there", async () => {
     expect(mocks.cloudroom.updateEnvironment).toHaveBeenCalledWith({
       action: "setup",
       setup: "# updated fixture",
-    }),
+    }, revisionA),
   );
 });
 
@@ -268,4 +272,24 @@ it("removes vendor controls if refreshing a previously validated account fails",
     screen.queryByRole("heading", { name: "Cloudroom account environment" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Save script" })).toBeNull();
+});
+
+it("does not open account settings without a current session revision", async () => {
+  mocks.connection.mockImplementation(async () =>
+    response({ ...vendor(), environmentRevision: null }),
+  );
+  show();
+  await screen.findByText("Separate upstream service. Its settings are available only with a verified Cloudroom account connection.");
+  requestsStayedLocal();
+});
+
+
+it("imports an offered local variable using the displayed account revision", async () => {
+  mocks.connection.mockImplementation(async () => response(vendor()));
+  mocks.cloudroom.macVariables.mockResolvedValue({ names: ["BAPX_QA_FIXTURE"] });
+  mocks.cloudroom.importMacVariables.mockResolvedValue(environment);
+  show();
+  const imports = await screen.findAllByRole("button", { name: "Import", exact: true });
+  fireEvent.click(imports[0]!);
+  await waitFor(() => expect(mocks.cloudroom.importMacVariables).toHaveBeenCalledWith(["BAPX_QA_FIXTURE"], revisionA));
 });

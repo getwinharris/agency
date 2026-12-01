@@ -375,12 +375,23 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
     return context.json({ ok: true });
   });
   // The website's own message (say, an invalid key) reaches the user instead of "Internal server error".
-  const environment = (request: CloudEnvironmentRequest) => cloudroom(deps).sandboxes.environment(request).catch((error: unknown) => {
-    throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_environment", error instanceof Error ? error.message : String(error));
-  });
+  const requireEnvironmentRevision = (revision?: string) => {
+    if (!revision || !/^[a-f0-9]{64}$/.test(revision)) {
+      throw new ApiError(409, "cloud_environment_account_changed", "Refresh the Cloudroom account before opening its environment settings.");
+    }
+    return revision;
+  };
+  const environment = (request: CloudEnvironmentRequest, revision?: string) => {
+    return cloudroom(deps).sandboxes.environment(request, requireEnvironmentRevision(revision)).catch((error: unknown) => {
+      if (error instanceof CloudroomError && error.code === "cloud_environment_account_changed") {
+        throw new ApiError(409, error.code, error.message);
+      }
+      throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_environment", error instanceof Error ? error.message : String(error));
+    });
+  };
   // Cloud environment settings live on the website, so the app and the dashboard always show the same values.
-  app.get("/api/v1/cloudroom/account/environment", async (context) => context.json(await environment({ action: "get" })));
-  app.post("/api/v1/cloudroom/account/environment", async (context) => context.json(await environment(cloudEnvironmentRequestSchema.parse(await context.req.json()))));
+  app.get("/api/v1/cloudroom/account/environment", async (context) => context.json(await environment({ action: "get" }, context.req.header("x-bapx-environment-revision"))));
+  app.post("/api/v1/cloudroom/account/environment", async (context) => context.json(await environment(cloudEnvironmentRequestSchema.parse(await context.req.json()), context.req.header("x-bapx-environment-revision"))));
   const autoDelete = <T>(work: Promise<T>) => work.catch((error: unknown) => {
     throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_auto_delete", error instanceof Error ? error.message : String(error));
   });
@@ -508,11 +519,12 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
   // Import from this Mac: the list shows names only, and values go straight to the website.
   app.get("/api/v1/cloudroom/account/environment/mac", async (context) => context.json({ names: Object.keys(await macVariables()).sort() }));
   app.post("/api/v1/cloudroom/account/environment/mac", async (context) => {
+    const revision = requireEnvironmentRevision(context.req.header("x-bapx-environment-revision"));
     const { names } = z.object({ names: z.array(z.string()).min(1).max(100) }).strict().parse(await context.req.json());
     const found = await macVariables();
     const variables = Object.fromEntries(names.flatMap(name => found[name] ? [[name, found[name]]] : []));
     if (!Object.keys(variables).length) throw new ApiError(404, "mac_variables_missing", `Those variables are no longer set in your shell on this ${COMPUTER}.`);
-    return context.json(await environment({ action: "set", variables }));
+    return context.json(await environment({ action: "set", variables }, revision));
   });
   // Skills from this Mac that every new cloud thread gets. A change saves at once; the upload runs in the background.
   const skillList = async () => {
@@ -823,7 +835,12 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
   app.post("/api/v1/cloudroom/account/sign-in", async (context) => context.json(await cloudroomAccount(deps).signIn(await context.req.json())));
   app.post("/api/v1/cloudroom/account/cancel", (context) => { cloudroomAccount(deps).cancel(); return context.json({ ok: true }); });
   app.post("/api/v1/cloudroom/account/logout", async (context) => { await cloudroomAccount(deps).logout(); return context.json({ ok: true }); });
-  app.get("/api/v1/cloudroom", async (context) => context.json(await cloudroom(deps).status()));
+  app.get("/api/v1/cloudroom", async (context) => {
+    const cloud = cloudroom(deps);
+    const status = await cloud.status();
+    const environmentRevision = status.account?.id ? await cloud.sandboxes.environmentRevision(status.account.id) : null;
+    return context.json({ ...status, environmentRevision });
+  });
   app.post("/api/v1/cloudroom", async (context) => {
     const problem = browserRequestProblem(context, deps, { requireJsonForMutation: true });
     if (problem) return context.json({ message: "Use the local Cloudroom app or CLI." }, problem.status);
