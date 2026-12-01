@@ -1,203 +1,139 @@
-name: Isolated Apple Silicon package QA
+name: Isolated exact candidate browser QA
 
 on:
   push:
-    branches: ['qa/macos26-first-party-package']
+    branches: ['qa/browser-upstream-v176']
 
 permissions:
   contents: read
 
 jobs:
-  package:
-    name: Package ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-arm64
-            runner: macos-26
-            command: dist
-    defaults:
-      run:
-        working-directory: gui
-        shell: bash
-    env:
-      CARGO_BUILD_JOBS: '2'
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 'c7c455b7c11a5f65363626c67f39f1128878489b'
+          ref: '1da792328386b8e927d7e7380234abe1ca871ce1'
           persist-credentials: false
-      - name: Verify exact checkout and Apple Silicon runner
-        run: |
-          test "$(git rev-parse HEAD)" = 'c7c455b7c11a5f65363626c67f39f1128878489b'
-          test "$(uname -m)" = arm64
-          sw_vers
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: gui/.nvmrc
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: '1.4.5'
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
-        with:
-          package_json_file: gui/package.json
-      - name: Install Linux packaging prerequisites
-        if: matrix.platform == 'linux-x64'
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = '1da792328386b8e927d7e7380234abe1ca871ce1'
+      - name: Check the architecture map and project index
+        run: ./gui/apps/cli/bin/bapx-cli repo inventory check
+      - name: Check deployment scripts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth libfuse2t64
-      - name: Set Rust toolchain
-        run: rustup default stable
-      - name: Install dependencies
-        if: matrix.platform != 'windows-x64'
-        run: pnpm install --frozen-lockfile
-      - name: Install Windows dependencies
-        if: matrix.platform == 'windows-x64'
+          bash -n deploy/deploy-web.sh
+          bash -n deploy/deploy-web-ssh.sh
+          bash -n deploy/publish-site.sh
+          sudo visudo -cf deploy/web-deploy.sudoers
+      - name: Build
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-      - name: Install Electron for native package verification
+          docker build --file deploy/web.Dockerfile --tag agency-web:check \
+            --build-arg "BAPX_WEB_REVISION=1da792328386b8e927d7e7380234abe1ca871ce1" \
+            --label "org.opencontainers.image.revision=1da792328386b8e927d7e7380234abe1ca871ce1" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+      - name: Start public web smoke container
         run: |
-          node apps/desktop/node_modules/electron/install.js
-          node -e "require('node:fs').accessSync(require('./apps/desktop/node_modules/electron'))"
-      - name: Package
-        if: matrix.platform != 'macos-arm64'
-        env:
-          DESKTOP_PACKAGE_COMMAND: ${{ matrix.command }}
-        run: pnpm --dir apps/desktop run "$DESKTOP_PACKAGE_COMMAND"
-      - name: Package macOS with a local test signature
-        if: matrix.platform == 'macos-arm64'
-        env:
-          # electron-builder's PR gate also covers local ad-hoc signatures.
-          CSC_FOR_PULL_REQUEST: 'true'
-        run: pnpm --dir apps/desktop run dist --ad-hoc
-      - name: Smoke test packaged app
-        if: matrix.platform != 'linux-x64'
-        run: pnpm --dir apps/desktop run smoke:packaged
-      - name: Smoke test Linux packaged app
-        if: matrix.platform == 'linux-x64'
-        run: xvfb-run -a pnpm --dir apps/desktop run smoke:packaged
-      - name: Verify macOS disk image
-        if: matrix.platform == 'macos-arm64'
-        run: hdiutil verify apps/desktop/release.noindex/bapx-agents-*-arm64.dmg
-      - name: Verify macOS CLI aliases
-        if: matrix.platform == 'macos-arm64'
+          umask 077
+          admin_password="$RUNNER_TEMP/agency-web-smoke-password"
+          openssl rand -hex 32 > "$admin_password"
+          sudo chown 10001:10001 "$admin_password"
+          sudo chmod 0400 "$admin_password"
+          docker run --detach --rm --name agency-web --publish 127.0.0.1:8080:8080 \
+            --env BAPX_ADMIN_PASSWORD_FILE=/run/secrets/bapx-admin-password \
+            --mount "type=bind,src=$admin_password,dst=/run/secrets/bapx-admin-password,readonly" agency-web:check
+          BAPX_WEB_IMAGE=agency-web:check docker compose -f deploy/compose.web.yml config --quiet
+      - name: Verify public web smoke routes
+        run: ./gui/apps/cli/bin/bapx-cli repo verify web --revision "1da792328386b8e927d7e7380234abe1ca871ce1" --origin http://127.0.0.1:8080
+      - name: Exercise exact public web candidate in sandboxed Chrome
         run: |
-          cli='apps/desktop/release.noindex/mac-arm64/bapX Agents.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist'
-          primary="$("$cli/bapx-cli" --version)"
-          legacy="$("$cli/room-cli" --version)"
-          [[ -n "$primary" && "$primary" == "$legacy" ]]
-      - name: Verify Windows installer
-        if: matrix.platform == 'windows-x64'
-        shell: pwsh
-        run: |
-          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
-          $output = 'apps/desktop/release.noindex'
-          $installer = Get-Item "$output/bapx-agents-v$version-x64.exe"
-          $app = Get-Item "$output/win-unpacked/bapX Agents.exe"
-          $versionPattern = '^{0}(?:\.0)?$' -f [Regex]::Escape($version)
-          foreach ($path in @($installer, $app)) {
-            if ($path.VersionInfo.ProductName -cne 'bapX Agents' -or
-                $path.VersionInfo.ProductVersion -notmatch $versionPattern) {
-              throw "Unexpected product metadata in $($path.Name)"
+          export CHROME="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium)"
+          test -x "$CHROME"
+          mkdir -p "$RUNNER_TEMP/browser-evidence"
+          cat > "$RUNNER_TEMP/verify-browser.mjs" <<'JS'
+          import assert from "node:assert/strict";
+          import { spawn } from "node:child_process";
+          import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+          import { join } from "node:path";
+          import { setTimeout as delay } from "node:timers/promises";
+          const origin = "http://127.0.0.1:8080";
+          const chrome = process.env.CHROME;
+          const evidence = process.env.RUNNER_TEMP + "/browser-evidence";
+          function cdp(url, method, params={}) {
+            return new Promise((resolve,reject) => {
+              const ws = new WebSocket(url);
+              let done=false;
+              const timer=setTimeout(()=>finish(new Error(method+" timed out")),5000);
+              function finish(error,value){ if(done)return; done=true; clearTimeout(timer); ws.close(); if(error)reject(error); else resolve(value); }
+              ws.onopen=()=>ws.send(JSON.stringify({id:1,method,params}));
+              ws.onmessage=({data})=>{const r=JSON.parse(data);if(r.id===1)finish(r.error?new Error(JSON.stringify(r.error)):null,r.result);};
+              ws.onerror=()=>finish(new Error("CDP disconnected"));
+              ws.onclose=()=>finish(new Error("CDP closed"));
+            });
+          }
+          async function check(width, name, path, expression, verify) {
+            const url=origin+path;
+            const profile=await mkdtemp(join(process.env.RUNNER_TEMP,"bapx-browser-"));
+            const browser=spawn(chrome,["--headless","--disable-background-networking","--no-first-run",
+              "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,
+              "--window-size="+width+",900",url],{stdio:["ignore","ignore","inherit"]});
+            const closed=new Promise(resolve=>browser.once("close",resolve));
+            let err;
+            browser.on("error",e=>{err=e;});
+            try {
+              for(let i=0;i<100;i++){
+                if(err)throw err;
+                if(browser.exitCode!==null)throw new Error("Browser exited early");
+                try {
+                  const port=Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]);
+                  assert.ok(Number.isInteger(port)&&port>0&&port<=65535);
+                  const list=await (await fetch("http://127.0.0.1:"+port+"/json/list",{signal:AbortSignal.timeout(1000)})).json();
+                  const p=list.find(x=>x.type==="page"&&x.url===url&&/^[A-Za-z0-9_-]+$/.test(x.id));
+                  if(p){
+                    const address="ws://127.0.0.1:"+port+"/devtools/page/"+p.id;
+                    await cdp(address,"Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+                    const result=await cdp(address,"Runtime.evaluate",{expression,returnByValue:true});
+                    const dom=result.result?.value;
+                    if(dom?.ready==="complete"&&verify(dom)){
+                      const image=await cdp(address,"Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
+                      await writeFile(join(evidence,name+"-"+width+".png"),Buffer.from(image.data,"base64"));
+                      console.log(JSON.stringify({width,name,dom}));
+                      return;
+                    }
+                    if(i===99)console.log("Last observed DOM",JSON.stringify(dom));
+                  }
+                } catch(e) { if(i===99)throw e; }
+                await delay(150);
+              }
+              throw new Error("Expected browser state not reached: "+name+" "+width);
+            } finally {
+              browser.kill("SIGTERM");
+              const timer=setTimeout(()=>browser.kill("SIGKILL"),2000);
+              await closed;
+              clearTimeout(timer);
+              await rm(profile,{recursive:true,force:true});
             }
-            $signature = Get-AuthenticodeSignature -LiteralPath $path.FullName
-            if ($signature.Status -notin @('NotSigned', 'Valid')) {
-              throw "Invalid Authenticode status $($signature.Status) for $($path.Name)"
-            }
-            Write-Host "$($path.Name): Authenticode $($signature.Status)"
           }
-          $installed = Join-Path $env:LOCALAPPDATA 'Programs/bapx-agents/bapX Agents.exe'
-          if (Test-Path -LiteralPath $installed) { throw 'Expected a clean runner' }
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            $process.Kill()
-            throw 'Silent NSIS install timed out'
+          for(const width of [1440,390]){
+            await check(width,"landing","/",`({ready:document.readyState,url:location.href,heading:document.querySelector("h1#headline")?.textContent.trim(),viewport:innerWidth,scroll:document.documentElement.scrollWidth,workflow:!!document.getElementById("workflow")})`, d=>d.url===origin+"/"&&d.heading&&d.workflow&&d.viewport===width&&d.scroll<=width+1);
+            await check(width,"demo","/brand/guided-workspace/workspace-preview.html?review=play-tour-v23",`({ready:document.readyState,title:document.title,viewport:innerWidth,rendered:!!document.querySelector("#root")?.children.length,body:!!document.body?.innerText.trim()})`,d=>/bapX Workspace/.test(d.title)&&d.viewport===width&&d.rendered&&d.body);
           }
-          if ($process.ExitCode -ne 0) { throw "NSIS returned $($process.ExitCode)" }
-          if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $app.FullName).Hash) {
-            throw 'The installed executable differs from the packaged executable'
-          }
-          $cliDir = Join-Path (Split-Path $installed) 'resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist'
-          foreach ($extension in @('cmd', 'ps1')) {
-            $primary = & (Join-Path $cliDir "bapx-cli.$extension") --version
-            if ($LASTEXITCODE -ne 0 -or -not $primary) { throw "bapx-cli.$extension failed" }
-            $legacy = & (Join-Path $cliDir "room-cli.$extension") --version
-            if ($LASTEXITCODE -ne 0 -or "$primary" -cne "$legacy") {
-              throw "The $extension CLI aliases report different versions"
-            }
-          }
-      - name: Verify Linux AppImage
-        if: matrix.platform == 'linux-x64'
-        run: |
-          images=(apps/desktop/release.noindex/bapx-agents-*-x86_64.AppImage)
-          [[ ${#images[@]} -eq 1 && -f ${images[0]} ]]
-          image="$(realpath "${images[0]}")"
-          file "$image" | grep -F 'x86-64'
-          unpack="$(mktemp -d)"
-          trap 'rm -rf -- "$unpack"' EXIT
-          cd "$unpack"
-          "$image" --appimage-extract >/dev/null
-          test -x squashfs-root/bapx-agents
-          grep -F 'Name=bapX Agents' squashfs-root/*.desktop
-          cli=squashfs-root/resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist
-          primary="$("$cli/bapx-cli" --version)"
-          legacy="$("$cli/room-cli" --version)"
-          [[ -n "$primary" && "$primary" == "$legacy" ]]
-          "$cli/bapx-cli" thread --help | grep -F 'Usage: bapx-cli thread'
-      - name: Prepare checksums for verified packages
-        env:
-          DESKTOP_PLATFORM: ${{ matrix.platform }}
-        run: |
-          node --input-type=module <<'JS'
-          import { createReadStream } from "node:fs";
-          import { readFile, writeFile } from "node:fs/promises";
-          import { createHash } from "node:crypto";
-          const desktop = "apps/desktop";
-          const version = JSON.parse(await readFile(`${desktop}/package.json`, "utf8")).version;
-          const artifacts = {
-            "macos-arm64": ["arm64.dmg", "arm64.zip"],
-            "windows-x64": ["x64.exe"],
-            "linux-x64": ["x86_64.AppImage"],
-          }[process.env.DESKTOP_PLATFORM];
-          const directory = `${desktop}/release.noindex`;
-          const lines = [];
-          for (const artifact of artifacts) {
-            const name = `bapx-agents-v${version}-${artifact}`;
-            const hash = createHash("sha256");
-            for await (const bytes of createReadStream(`${directory}/${name}`)) hash.update(bytes);
-            lines.push(`${hash.digest("hex")}  ${name}`);
-          }
-          await writeFile(`${directory}/SHA256SUMS.txt`, lines.join("\n") + "\n");
-          const revision = "c7c455b7c11a5f65363626c67f39f1128878489b";
-          if (!/^[a-f0-9]{40}$/.test(revision ?? "")) throw new Error("Missing exact package source revision");
-          const candidate = {
-            product: "bapX Agents",
-            version,
-            revision,
-            platform: process.env.DESKTOP_PLATFORM,
-            sourceRef: process.env.GITHUB_REF,
-            sourceEvent: process.env.GITHUB_EVENT_NAME,
-            runId: process.env.GITHUB_RUN_ID,
-            runAttempt: process.env.GITHUB_RUN_ATTEMPT,
-            published: false,
-            distributionVerified: false,
-          };
-          await writeFile(`${directory}/CANDIDATE.json`, JSON.stringify(candidate, null, 2) + "\n");
           JS
+          node "$RUNNER_TEMP/verify-browser.mjs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: bapx-agents-${{ matrix.platform }}-isolated-qa
-          path: |
-            gui/apps/desktop/release.noindex/bapx-agents-*.dmg
-            gui/apps/desktop/release.noindex/bapx-agents-*.zip
-            gui/apps/desktop/release.noindex/bapx-agents-*.exe
-            gui/apps/desktop/release.noindex/bapx-agents-*.AppImage
-            gui/apps/desktop/release.noindex/SHA256SUMS.txt
-            gui/apps/desktop/release.noindex/CANDIDATE.json
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+          name: isolated-browser-v176
+          path: ${{ runner.temp }}/browser-evidence/*.png
+          retention-days: 7
+      - name: Clean up public web smoke container
+        if: always()
+        run: |
+          sudo rm -f "$RUNNER_TEMP/agency-web-smoke-password"
+          if [[ "$(docker ps -aq --filter name=^/agency-web$)" ]]; then
+            docker logs agency-web || true
+            docker rm -f agency-web
+          fi
