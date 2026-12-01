@@ -419,6 +419,17 @@ pub(super) fn routes() -> Router<Arc<Site>> {
     signup_routes(None)
 }
 
+#[cfg(feature = "signup-smtp-staging")]
+pub(super) fn staging_routes(
+    site: Arc<Site>,
+    relay: std::net::SocketAddr,
+    ca_pem: &[u8],
+) -> io::Result<Router<Arc<Site>>> {
+    Ok(signup_routes(Some(signup_service::open_staging(
+        site, relay, ca_pem,
+    )?)))
+}
+
 fn signup_routes(signup: Option<Arc<signup_service::Signup>>) -> Router<Arc<Site>> {
     let availability_signup = signup.clone();
     let router = Router::new()

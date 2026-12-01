@@ -164,9 +164,28 @@ pub(super) enum DeliveryFailed {
     Indeterminate,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "signup-smtp-staging"))]
 #[path = "signup_service/smtp.rs"]
 mod smtp;
+
+#[cfg(any(test, feature = "signup-smtp-staging"))]
+pub(super) fn open_staging(
+    site: Arc<Site>,
+    relay: std::net::SocketAddr,
+    ca_pem: &[u8],
+) -> io::Result<Arc<Signup>> {
+    let sender =
+        smtp::LoopbackSmtpSender::for_catcher(relay, ca_pem).map_err(|_| invalid_store())?;
+    let key = random_bytes::<32>().map_err(|_| invalid_store())?;
+    Signup::open(
+        site,
+        Setup::Enabled {
+            key,
+            sender: Arc::new(sender),
+        },
+    )?
+    .ok_or_else(invalid_store)
+}
 
 #[derive(Default)]
 pub(super) enum Setup {
