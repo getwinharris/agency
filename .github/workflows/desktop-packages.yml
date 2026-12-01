@@ -2,7 +2,7 @@ name: Isolated Apple Silicon package QA
 
 on:
   push:
-    branches: ['qa/macos26-first-party-package']
+    branches: ['qa/macos26-upstream-v176']
 
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 'c7c455b7c11a5f65363626c67f39f1128878489b'
+          ref: '1da792328386b8e927d7e7380234abe1ca871ce1'
           persist-credentials: false
       - name: Verify exact checkout and Apple Silicon runner
         run: |
-          test "$(git rev-parse HEAD)" = 'c7c455b7c11a5f65363626c67f39f1128878489b'
+          test "$(git rev-parse HEAD)" = '1da792328386b8e927d7e7380234abe1ca871ce1'
           test "$(uname -m)" = arm64
           sw_vers
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -172,7 +172,7 @@ jobs:
             lines.push(`${hash.digest("hex")}  ${name}`);
           }
           await writeFile(`${directory}/SHA256SUMS.txt`, lines.join("\n") + "\n");
-          const revision = "c7c455b7c11a5f65363626c67f39f1128878489b";
+          const revision = "1da792328386b8e927d7e7380234abe1ca871ce1";
           if (!/^[a-f0-9]{40}$/.test(revision ?? "")) throw new Error("Missing exact package source revision");
           const candidate = {
             product: "bapX Agents",
