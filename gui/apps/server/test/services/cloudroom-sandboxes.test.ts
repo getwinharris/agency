@@ -1514,7 +1514,7 @@ it("imports a fixture variable across the matched SDK and local account settings
   });
   try {
     const sdk = createRoomSdk({ transport: createHttpTransport({
-      runtime: "node", baseUrl: "http://localhost", fetch: (input, init) =>
+      runtime: "node", baseUrl: "http://localhost", fetch: async (input, init) =>
         harness.app.request(String(input), init),
     }) });
     const revision = await directory.environmentRevision("fixture-owner");
