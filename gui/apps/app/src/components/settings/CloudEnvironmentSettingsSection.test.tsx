@@ -289,7 +289,7 @@ it("imports an offered local variable using the displayed account revision", asy
   mocks.cloudroom.macVariables.mockResolvedValue({ names: ["BAPX_QA_FIXTURE"] });
   mocks.cloudroom.importMacVariables.mockResolvedValue(environment);
   show();
-  const imports = await screen.findAllByRole("button", { name: "Import", exact: true });
+  const imports = await screen.findAllByRole("button", { name: /^Import$/ });
   fireEvent.click(imports[0]!);
   await waitFor(() => expect(mocks.cloudroom.importMacVariables).toHaveBeenCalledWith(["BAPX_QA_FIXTURE"], revisionA));
 });
