@@ -332,7 +332,7 @@ describe("PluginSidebarFooterItems", () => {
     expect(card()?.hasAttribute("inert")).toBe(false);
     expect(
       card()?.firstElementChild?.classList.contains(
-        "[@media(max-height:580px)]:max-h-[min(25dvh,8rem,max(2rem,calc(100dvh_-_21rem)))]",
+        "[@media(max-height:580px)]:max-h-[min(25dvh,8rem,max(1.5rem,calc(100dvh_-_22rem)))]",
       ),
     ).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
