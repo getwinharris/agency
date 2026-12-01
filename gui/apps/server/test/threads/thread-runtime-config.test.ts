@@ -854,7 +854,16 @@ describe("thread runtime config", () => {
         entryPath: "SKILL.md",
       });
       expect(command.injectedSkillSources).toEqual([
-        ...["adr-verbatim", "create-loop", "decisions", "deepapi", "ego-browser", "file-tree", "malware-scan"].map(
+        ...[
+          "adr-verbatim",
+          "bapx-enterprise-workflow",
+          "create-loop",
+          "decisions",
+          "deepapi",
+          "ego-browser",
+          "file-tree",
+          "malware-scan",
+        ].map(
           sharedSkill,
         ),
         {

@@ -4,7 +4,11 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.
+
 - Test transactional signup-code submission over authenticated STARTTLS in a loopback-only fixture. Public email-code signup remains disabled.
+
+- Add the first-party `bapx-enterprise-workflow` skill and project skill documentation for approved team handoffs, without enabling hosted access.
 
 - Separate upcoming bapX Agent Cloud, self-hosted Private Core readiness, and the connected Cloudroom account controls in desktop Settings.
 
@@ -18,6 +22,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Document Free as no-charge, solo, and local-only, with no bapX-managed cloud storage or execution, and no Android APK. Upstream Cloudroom service terms are not bapX plan entitlements. Clarify that one bapX Cloud subscription includes app and website hosting, cloud development, remote sessions, and cloud automation. There is no separate hosting subscription; see the release notes for current availability.
 - Record the verified restoration of the original guided workspace demo in the web release timeline (#134).
+- Keep projects and threads scrollable while Provider usage is open in the workspace sidebar.
 
 - Show the existing Loops panel as Automations in the workspace sidebar, preserving saved loops and run history.
 - Add a Library workspace for searching, previewing, and downloading project files on the connected computer.

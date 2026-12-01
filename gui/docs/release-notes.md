@@ -214,6 +214,18 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- **Local project doctor.** The source CLI adds a read-only JSON diagnostic
+  for the current Git checkout and its local project inventory. It does not
+  diagnose managed projects or enable hosting, CRM or domain access.
+  [Command reference](cli-guide-and-skill.md#project-doctor)
+
+- **bapX enterprise workflow skill.** The first-party source skill documents
+  a scoped team handoff with local project inventory, authorized GitHub
+  context, Browser Use and Automations. It appears in the shared project skill
+  catalog and adds no permissions or public installer. It does not launch bapX
+  Managed Cloud. [Project skills](configuration.md#bapx-enterprise-workflow-skill)
+  · [Source skill #153](https://github.com/getwinharris/agency/issues/153)
+
 - **Desktop Cloud environment.** Settings separates upcoming bapX Agent Cloud, Private Core readiness, and inherited Cloudroom account controls. This is not Cloud activation; packaged desktop availability is pending. Legacy Cloudroom skill choices stay on this computer while remote copying is paused. [#154](https://github.com/getwinharris/agency/issues/154)
 
 - **Local project inventory.** `bapx-cli project inventory` (also `room-cli`) generates and checks a tracked-path map and index inside a local Git checkout. Public package availability and Enterprise aggregation are not verified. [Command reference](cli-guide-and-skill.md#local-project-inventory)

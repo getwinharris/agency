@@ -9,6 +9,7 @@
     "ego-browser",
     "create-loop",
     "deepapi",
-    "malware-scan"
+    "malware-scan",
+    "bapx-enterprise-workflow"
   ]
 }

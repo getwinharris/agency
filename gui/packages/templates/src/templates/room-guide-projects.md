@@ -38,6 +38,7 @@ A project maps to a code repository. All threads belong to a project.
 
 Local project inventory (from inside a Git checkout):
 
+  bapx-cli project doctor --json                Check this checkout; exit 0 healthy, 1 missing/stale, 2 blocked
   bapx-cli project inventory generate          Write .agents/map.mmd and .agents/index.json
   bapx-cli project inventory check             Fail if either generated file is missing or stale
   bapx-cli project inventory map               Print the Mermaid directory map
@@ -49,7 +50,8 @@ Local project inventory (from inside a Git checkout):
   file contents. Untracked files, hidden/private or credential-named paths, and
   symlinks are excluded. Existing handwritten reports are not overwritten.
   No app connection is needed; this is not a dependency graph or an Enterprise
-  inventory. The Agency checkout's own `bapx-cli repo inventory` is separate.
+  inventory. Doctor is read-only and also works as `room-cli project doctor --json`.
+  Explicit managed selectors are rejected without local fallback. The Agency checkout's own `bapx-cli repo inventory` is separate.
 
 Discovery:
 

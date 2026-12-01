@@ -42,7 +42,11 @@ import { getRootComposeRoutePath, getThreadRoutePath } from "@/lib/route-paths";
 import { usePaneContentSplitDrag } from "./usePaneContentSplitDrag";
 import { MacAccessChip } from "./MacAccessChip";
 import { ViewingMacBar } from "@/components/settings/YourComputers";
-import { CloudCapacityChip, CloudQueueChip, PlanCard } from "@/components/CloudQueue";
+import {
+  CloudCapacityChip,
+  CloudQueueChip,
+  PlanCard,
+} from "@/components/CloudQueue";
 import {
   EMPTY_SIDEBAR_THREAD_SHORTCUT_KEYS,
   getSidebarThreadNavigationTargets,
@@ -479,6 +483,8 @@ export function AppSidebar({
         className={cn(
           "mx-2 my-2 shrink-0 border-t border-sidebar-border/25",
           isCompactCustomizeModeActive && "hidden",
+          pluginSidebarFooter.activeItem !== null &&
+            "[@media(max-height:440px)]:my-0.5",
         )}
         data-testid="app-sidebar-navigation-divider"
       />
@@ -496,7 +502,13 @@ export function AppSidebar({
           onNavigate={closeOnMobile}
         />
       </SidebarContent>
-      <SidebarFooter className="relative">
+      <SidebarFooter
+        className={cn(
+          "relative",
+          pluginSidebarFooter.activeItem !== null &&
+            "[@media(max-height:440px)]:gap-1",
+        )}
+      >
         <OverflowFade placement="above" tone="sidebar" size="sm" />
         <PluginSidebarFooterDisclosure
           item={pluginSidebarFooter.activeItem}
