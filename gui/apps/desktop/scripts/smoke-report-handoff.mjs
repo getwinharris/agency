@@ -126,8 +126,11 @@ async function run() {
   const direct = 'button[aria-label="File bug or feature directly"]';
   await waitFor("direct intake action", () => page.evaluate(`!!document.querySelector('${direct}')`));
   await page.evaluate(`document.querySelector('${direct}').click()`);
-  await waitFor("fresh profile reaches official GitHub setup", () => page.evaluate(`location.pathname === "/plugins/github" && !!document.querySelector('button[aria-label="Install GitHub" i]')`));
-  await page.evaluate(`document.querySelector('button[aria-label="Install GitHub" i]').click()`);
+  // Browse and the details pane can both show an "Install GitHub" button.
+  // Exercise the one in the details pane reached from the reporting shortcut.
+  const install = 'aside[aria-label="GitHub details" i] button[aria-label="Install GitHub" i]';
+  await waitFor("fresh profile reaches official GitHub setup", () => page.evaluate(`location.pathname === "/plugins/github" && !!document.querySelector('${install}')?.getClientRects().length && !document.querySelector('${install}').disabled`));
+  await page.evaluate(`document.querySelector('${install}').click()`);
   // Plugin details is itself a dialog; the install confirmation is a second portal.
   // Require the bundled source and the visible submit button in that same dialog.
   const confirm = `[...document.querySelectorAll('[role="dialog"]')].reverse().filter(d => d.getClientRects().length && d.textContent.includes('builtin:github')).flatMap(d => [...d.querySelectorAll('button')]).find(b => b.getClientRects().length && !b.disabled && b.textContent.trim().toLowerCase() === 'install github')`;
@@ -143,13 +146,14 @@ async function run() {
     return rows?.some(p => p.id === "github" && p.enabled === true && p.source === "builtin:github");
   });
   const detail = "/plugins/github";
+  const installedSettings = "/settings/plugins/github";
   const reportPanel = "/plugins/github/github/product-report";
   const probe = () => page.evaluate(`(() => {
     const at = location.pathname;
     const shortcut = document.querySelector('${direct}');
-    const enabled = document.querySelector('aside[aria-label="GitHub details" i] [role="switch"][aria-label="Disable GitHub" i][aria-checked="true"]');
+    const enabled = document.querySelector('[role="switch"][aria-label="Disable GitHub" i][aria-checked="true"]');
     return {
-      route: at === ${JSON.stringify(route)} ? "thread" : at === ${JSON.stringify(detail)} ? "setup" : at === ${JSON.stringify(reportPanel)} ? "report" : "other",
+      route: at === ${JSON.stringify(route)} ? "thread" : at === ${JSON.stringify(detail)} ? "setup" : at === ${JSON.stringify(installedSettings)} ? "installed-settings" : at === ${JSON.stringify(reportPanel)} ? "report" : "other",
       shortcut: !!shortcut?.getClientRects().length && !shortcut.disabled,
       installed: !!enabled?.getClientRects().length,
       installDialog: [...document.querySelectorAll('[role="dialog"]')].some(d => d.getClientRects().length && d.textContent.includes("builtin:github")),
@@ -161,12 +165,19 @@ async function run() {
     if (!ready(state)) throw new Error("renderer state: " + JSON.stringify(state));
     return true;
   });
-  // The checked switch and the thread shortcut both use the same installed-plugin
-  // query. The CLI check cannot tell when the renderer has committed that state.
-  // Go back within this document instead of reloading and emptying its query cache.
-  await waitForRenderer("renderer sees installed GitHub", s => s.route === "setup" && s.installed && !s.installDialog);
-  await page.evaluate("history.back()");
+  // Both the catalog details and installed settings routes render the checked
+  // PluginDetail switch from the same installed-plugin query as the shortcut.
+  await waitForRenderer("renderer sees installed GitHub", s =>
+    (s.route === "setup" || s.route === "installed-settings") && s.installed && !s.installDialog);
+  const documentStart = await page.evaluate("performance.timeOrigin");
+  // The browse install callback can push an extra installed-settings entry.
+  // Return to the exact earlier fixture thread, not an assumed one-step Back.
+  const history = await page.call("Page.getNavigationHistory");
+  const fixtureEntry = history.entries.slice(0, history.currentIndex).findLast(entry => entry.url === endpoint + route);
+  assert.ok(fixtureEntry, "No earlier browser history entry for the exact fixture thread.");
+  await page.call("Page.navigateToHistoryEntry", { entryId: fixtureEntry.id });
   await waitForRenderer("back on the same fixture thread", s => s.route === "thread" && s.shortcut);
+  assert.equal(await page.evaluate("performance.timeOrigin"), documentStart, "Returning to the fixture thread must preserve the renderer cache.");
   await page.evaluate(`document.querySelector('${direct}').click()`);
   await waitForRenderer("real direct report panel", s => s.route === "report" && s.report);
   assert.equal(await page.evaluate(`document.querySelector("form select").value`), "bug");
