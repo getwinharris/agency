@@ -9,6 +9,7 @@ export type Route =
   | { view: "issues" }
   | { view: "pulls" }
   | { view: "new" }
+  | { view: "product-report" }
   | { view: "issue"; repo: string; number: number }
   | { view: "pull"; repo: string; number: number };
 
@@ -22,6 +23,7 @@ export function parseSubPath(subPath: string): Route {
   }
   if (parts[0] === "pulls") return { view: "pulls" };
   if (parts[0] === "new") return { view: "new" };
+  if (parts.length === 1 && parts[0] === "product-report") return { view: "product-report" };
   if (parts[0] === "issues" && parts.length === 4) {
     const number = Number(parts[3]);
     if (Number.isFinite(number)) {
@@ -39,6 +41,8 @@ export function routeToSubPath(route: Route): string {
       return "pulls";
     case "new":
       return "new";
+    case "product-report":
+      return "product-report";
     case "issue":
       return `issues/${route.repo}/${route.number}`;
     case "pull":

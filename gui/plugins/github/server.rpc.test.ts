@@ -183,6 +183,7 @@ case "$*" in
   "--version") echo "gh version 2.96.0 (fake)";;
   "auth status --hostname github.com --active") echo "authenticated";;
   "api user") printf '%s\n' '{"login":"octocat"}';;
+  'api --hostname github.com --method GET search/issues -f q=repo:getwinharris/agency is:issue in:title "library" "filter" -F per_page=30') printf '%s\n' '{"total_count":0,"incomplete_results":false,"items":[]}';;
   "api repos/acme/widgets/assignees?per_page=100") printf '%s\n' '[{"login":"zoe"},{"login":"alice"},{"login":""}]';;
   "api repos/acme/widgets/labels?per_page=100") printf '%s\n' '[{"name":"triage"},{"name":" bug "},{"name":""}]';;
   "api graphql "*) printf '%s\n' '${lists}';;
@@ -215,6 +216,35 @@ async function loadPlugin(extraRepos = "acme/widgets") {
 }
 
 describe("github plugin RPC behavior", () => {
+  it("prepares a review link via the existing GitHub plugin without writing", async () => {
+    const { harness } = await loadPlugin("acme/widgets");
+    const draft = {
+      kind: "bug",
+      title: "Library filter fails",
+      details: "A test report for the preview.",
+      searchTerms: "library filter",
+    };
+    const start = ghCalls().length;
+    const review = await harness.callRpc("reviewAgencyReport", draft);
+    expect(review).toEqual({
+      repository: "getwinharris/agency",
+      title: draft.title,
+      body: "## Bug report\n\n" + draft.details,
+      reviewUrl: expect.stringMatching(
+        /^https:\/\/github\.com\/getwinharris\/agency\/issues\/new\?/u,
+      ),
+      matches: [],
+    });
+    expect(ghCalls().slice(start).filter((call) => call !== "--version")).toEqual([
+      'api --hostname github.com --method GET search/issues -f q=repo:getwinharris/agency is:issue in:title "library" "filter" -F per_page=30',
+    ]);
+    const afterReview = ghCalls();
+    await expect(
+      harness.callRpc("reviewAgencyReport", { ...draft, repo: "acme/widgets" }),
+    ).rejects.toThrow();
+    expect(ghCalls()).toEqual(afterReview);
+  });
+
   it("reports extraRepos entries it cannot honor instead of dropping them", async () => {
     const { harness } = await loadPlugin("acme/widgets, ACME-ORG/*, nonsense");
 

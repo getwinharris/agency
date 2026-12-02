@@ -2,11 +2,47 @@
 
 import { describe, expect, it } from "vitest";
 import { act } from "react";
+import { fireEvent } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("./app"));
 
 describe("GitHub app navigation", () => {
+  it("reviews a feature without writing, shows matches, and invalidates an edited review", async () => {
+    const slot = renderSlot(app.navPanels[0]!, { subPath: "product-report" }, {
+      rpc: {
+        status: () => ({ ghOk: true, ghState: "ready", ghError: null, repos: [], lastSyncedAt: null }),
+        reviewAgencyReport: () => ({
+          repository: "getwinharris/agency",
+          title: "Feature: timeline export",
+          body: "Export a short timeline for the user's review.",
+          reviewUrl: "https://github.com/getwinharris/agency/issues/new?title=Timeline",
+          matches: [{
+            number: 7, title: "Related export", state: "closed",
+            url: "https://github.com/getwinharris/agency/issues/7", exactTitle: false,
+          }],
+        }),
+      },
+    });
+    try {
+      fireEvent.change(slot.getByLabelText("Report type"), { target: { value: "feature" } });
+      fireEvent.change(slot.getByLabelText("Title"), { target: { value: "Timeline export" } });
+      fireEvent.change(slot.getByLabelText("What you need and why"), { target: { value: "Export a short timeline for the user's review." } });
+      fireEvent.change(slot.getByLabelText("Public keywords to find related issues"), { target: { value: "timeline export" } });
+      fireEvent.click(slot.getByRole("button", { name: "Search and review" }));
+      expect(await slot.findByText("Review what will be public")).toBeTruthy();
+      expect(slot.getByRole("link", { name: "#7 Related export (closed)" }).getAttribute("href")).toBe("https://github.com/getwinharris/agency/issues/7");
+      expect(slot.queryByRole("link", { name: "Open reviewed draft on GitHub" })).toBeNull();
+      fireEvent.click(slot.getByLabelText("None of these covers my report"));
+      expect(slot.getByRole("link", { name: "Open reviewed draft on GitHub" }).getAttribute("rel")).toBe("noopener noreferrer");
+      fireEvent.change(slot.getByLabelText("Title"), { target: { value: "Edited" } });
+      expect(slot.queryByRole("link", { name: "Open reviewed draft on GitHub" })).toBeNull();
+      expect(slot.rpcCalls.map((call) => call.method)).toEqual(["status", "reviewAgencyReport"]);
+    } finally {
+      slot.lifecycle.unmount();
+    }
+  });
+
   it("opens issue details in the URL-backed page instead of a fixed tab", async () => {
     const panel = app.navPanels[0]!;
     expect(panel.fixedTabs).toBeUndefined();

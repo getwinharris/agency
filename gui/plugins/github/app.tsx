@@ -2007,6 +2007,129 @@ function NewIssueForm({
   );
 }
 
+type ProductReportReview = PluginRpcResult<
+  (typeof githubRpcContract)["reviewAgencyReport"]
+>;
+
+const AGENCY_ISSUES = "https://github.com/getwinharris/agency/issues";
+
+function ProductReportForm({ onCancel }: { onCancel: () => void }) {
+  const rpc = useRpc<typeof githubRpcContract>();
+  const [kind, setKind] = useState<"bug" | "feature">("bug");
+  const [title, setTitle] = useState("");
+  const [details, setDetails] = useState("");
+  const [searchTerms, setSearchTerms] = useState("");
+  const [review, setReview] = useState<ProductReportReview | null>(null);
+  const [warning, setWarning] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [checkedMatches, setCheckedMatches] = useState(false);
+  const revision = useRef(0);
+
+  const invalidate = () => {
+    revision.current += 1;
+    setReview(null);
+    setWarning("");
+    setCheckedMatches(false);
+  };
+  const prepare = async () => {
+    const submitted = ++revision.current;
+    setBusy(true);
+    setReview(null);
+    setWarning("");
+    setCheckedMatches(false);
+    try {
+      const result = await rpc.call("reviewAgencyReport", { kind, title, details, searchTerms });
+      if (submitted === revision.current) setReview(result);
+    } catch (error) {
+      if (submitted === revision.current) setWarning(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const newIssueUrl = review?.reviewUrl?.startsWith(AGENCY_ISSUES + "/new?")
+    ? review.reviewUrl : null;
+  return (
+    <form
+      className="flex max-w-2xl flex-col gap-3"
+      onSubmit={(event) => { event.preventDefault(); if (!busy && title.trim() && details.trim() && searchTerms.trim()) void prepare(); }}
+    >
+      <h2 className="text-lg font-semibold">bapX product report</h2>
+      <p className="text-sm text-muted-foreground">
+        Reports go to the public getwinharris/agency repository. Leave out secrets, customer data, private links, and raw logs. This form does not post to GitHub.
+      </p>
+      <label className="grid gap-1 text-sm">
+        Report type
+        <select
+          className="rounded-md border bg-background px-2 py-1"
+          value={kind}
+          onChange={(event) => { invalidate(); setKind(event.target.value === "feature" ? "feature" : "bug"); }}
+        >
+          <option value="bug">Bug</option>
+          <option value="feature">Feature request</option>
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm">
+        Title
+        <Input value={title} maxLength={120} onChange={(event) => { invalidate(); setTitle(event.target.value); }} required />
+      </label>
+      <label className="grid gap-1 text-sm">
+        {kind === "bug" ? "Steps, actual result, expected result, and version" : "What you need and why"}
+        <Textarea value={details} maxLength={1500} onChange={(event) => { invalidate(); setDetails(event.target.value); }} rows={5} required />
+      </label>
+      <label className="grid gap-1 text-sm">
+        Public keywords to find related issues
+        <Input value={searchTerms} maxLength={80} onChange={(event) => { invalidate(); setSearchTerms(event.target.value); }} required />
+      </label>
+      {warning && <p role="alert" className="text-sm text-destructive">{warning}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" type="submit" disabled={busy || !title.trim() || !details.trim() || !searchTerms.trim()}>
+          {busy ? "Searching…" : "Search and review"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onCancel}>Back to issues</Button>
+      </div>
+      {review && (
+        <section aria-label="Review public report" className="grid gap-3 rounded-lg border p-3">
+          <h3 className="font-semibold">Review what will be public</h3>
+          <p className="break-words text-sm font-medium">{review.title}</p>
+          <pre className="min-w-0 whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{review.body}</pre>
+          {review.matches.length > 0 ? (
+            <>
+              <p className="text-sm">Check these matches before creating anything. If one covers the report, add only new information on GitHub.</p>
+              <ul className="grid gap-2 text-sm">
+                {review.matches.map((match) => (
+                  <li key={match.number}>
+                    <a
+                      className="break-words underline"
+                      href={AGENCY_ISSUES + "/" + match.number}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      #{match.number} {match.title} ({match.state})
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {newIssueUrl && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={checkedMatches} onChange={(event) => setCheckedMatches(event.target.checked)} />
+                  None of these covers my report
+                </label>
+              )}
+            </>
+          ) : <p className="text-sm">No matches for those keywords.</p>}
+          {newIssueUrl && (review.matches.length === 0 || checkedMatches) && (
+            <a className="text-sm underline" href={newIssueUrl} target="_blank" rel="noopener noreferrer">
+              Open reviewed draft on GitHub
+            </a>
+          )}
+          <p className="text-sm text-muted-foreground">GitHub is where you sign in and submit. No issue has been posted by bapX.</p>
+        </section>
+      )}
+    </form>
+  );
+}
+
 function useStatus(): { status: Status | null; refetch: () => void } {
   const rpc = useRpc<typeof githubRpcContract>();
   const [status, setStatus] = useState<Status | null>(null);
@@ -2173,23 +2296,40 @@ function GithubPanelBody({
     },
     [navigate],
   );
+  if (route.view === "product-report") {
+    return <ProductReportForm onCancel={() => navigate({ view: "issues" })} />;
+  }
+  const reportButton = (
+    <Button size="sm" variant="outline" onClick={() => navigate({ view: "product-report" })}>
+      Report bug or feature
+    </Button>
+  );
   if (status !== null && status.ghState === "unavailable") {
     return (
-      <EmptyState
-        message={`GitHub CLI isn't working. Check gh, your network, or your keychain; the plugin retries by itself. (${status.ghError ?? ""})`}
-      />
+      <div className="grid justify-items-start gap-2">
+        <EmptyState
+          message={`GitHub CLI isn't working. Check gh, your network, or your keychain; the plugin retries by itself. (${status.ghError ?? ""})`}
+        />
+        {reportButton}
+      </div>
     );
   }
   if (status !== null && !status.ghOk) {
     return (
-      <EmptyState
-        message={`GitHub CLI is not available or not authenticated. Install it from cli.github.com, run \`gh auth login\`, then reload the plugin. (${status.ghError ?? ""})`}
-      />
+      <div className="grid justify-items-start gap-2">
+        <EmptyState
+          message={`GitHub CLI is not available or not authenticated. Install it from cli.github.com, run \`gh auth login\`, then reload the plugin. (${status.ghError ?? ""})`}
+        />
+        {reportButton}
+      </div>
     );
   }
   if (status !== null && status.repos.length === 0) {
     return (
-      <EmptyState message="No GitHub repos tracked yet. Create a Cloudroom project whose checkout has a GitHub origin remote, or add repos via the extraRepos plugin setting." />
+      <div className="grid justify-items-start gap-2">
+        <EmptyState message="No GitHub repos tracked yet. Create a Cloudroom project whose checkout has a GitHub origin remote, or add repos via the extraRepos plugin setting." />
+        {reportButton}
+      </div>
     );
   }
 
@@ -2230,7 +2370,7 @@ function GithubPanelBody({
   const kind = route.view === "pulls" ? "pr" : "issue";
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Tabs
           value={route.view}
           onValueChange={(value) => {
@@ -2245,6 +2385,7 @@ function GithubPanelBody({
           </TabsList>
         </Tabs>
         <div className="flex-1" />
+        {reportButton}
         {route.view === "issues" ? (
           <Button size="sm" onClick={() => navigate({ view: "new" })}>
             New issue

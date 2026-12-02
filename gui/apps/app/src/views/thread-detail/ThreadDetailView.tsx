@@ -163,6 +163,7 @@ import {
 import { createLocalStorageEnumStorage } from "@/lib/browser-storage";
 import {
   getProjectComposeRoutePath,
+  getPluginPanelRoutePath,
   getRootComposeRoutePath,
   getThreadRoutePath,
   isRoutePath,
@@ -346,13 +347,13 @@ const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
 const DEFAULT_PULL_REQUEST_MERGE_METHOD: PullRequestMergeMethod = "merge";
 const PULL_REQUEST_MERGE_METHOD_STORAGE_KEY = "bb.pullRequest.mergeMethod";
 const REPORT_BUG_PROMPT = [
-  "Help me report the bapX product bug below to getwinharris/agency on GitHub. That repository is public.",
-  "Review the evidence first. Record the app version or revision, actual and expected behavior, and minimal reproduction steps. Say what you could not verify; ask for missing evidence rather than inventing it. Do not report bugs in my own project here.",
-  "Search open and closed issues in that repository using only sanitized product keywords. If a matching issue exists, create no duplicate: identify it and propose a comment only if there is new evidence. If a fix already exists, point to the issue or fix. If the search could not be completed, stop rather than opening an issue.",
+  "Help me report a bapX product bug or feature request to getwinharris/agency on GitHub. That repository is public.",
+  "Review the evidence first. Record the app version or revision, actual and expected behavior, and minimal reproduction steps. For a feature request, describe the unmet need and why it matters. Say what you could not verify; ask rather than inventing evidence. Do not report issues in my own project here.",
+  "Use bapx-cli plugin rpc call github reviewAgencyReport --input-file <local-draft.json> --json to search open and closed issues using only sanitized product keywords. The draft JSON has kind (bug or feature), title, details, and searchTerms. Never put private data in that file. If a matching issue exists, create no duplicate: identify it and propose a comment only if there is new evidence. If a fix already exists, point to the issue or fix. If the search could not be completed, stop rather than opening an issue.",
   "Show me the exact public title and body or comment and the destination. Wait for my explicit approval of that draft before writing. Never publish secrets, client data, raw logs, transcripts, private identifiers, or project code. If the report is sensitive, keep it private and ask how to contact a maintainer safely.",
-  "After approval, use the signed-in user's authorized GitHub CLI to create the issue or comment on the confirmed match in github.com/getwinharris/agency. Add > AGENT GENERATED to a new issue. Return the GitHub URL or explain the blocker; never use another account or destination as a fallback.",
+  "After explicit approval of the draft, give me the reviewed GitHub form or existing issue link plus the exact approved text. I will submit it on GitHub. Do not run commands that create an issue or comment, use upstream feedback, or report success before submission is verified.",
   "",
-  "Bug details: ",
+  "Report details: ",
 ].join("\n");
 
 function isPullRequestMergeMethod(
@@ -2898,6 +2899,17 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
           >
             <Icon name="Bug" className="size-3.5" />
             {showReportBugIconOnly ? null : "Report a bug"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+            aria-label="File bug or feature directly"
+            onClick={() => void navigate(getPluginPanelRoutePath({ pluginId: "github", path: "github", subPath: "product-report" }))}
+          >
+            <Icon name="Github" className="size-3.5" aria-hidden />
+            <span className="hidden md:inline">File directly</span>
           </Button>
           <ThreadShareButton threadId={thread.id} />
         </>

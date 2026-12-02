@@ -62,8 +62,12 @@ jobs:
         run: |
           pnpm --filter bb-plugin-automations run test navigation.test.tsx
           pnpm --filter @cloudroom/app exec vitest run --config vitest.config.ts --maxWorkers=2 src/components/layout/AppLayout.tools-breadcrumbs.test.ts src/views/thread-detail/SplitThreadArea.test.tsx
-      - name: Product bug-report handoff regression
-        run: node --test apps/app/src/views/thread-detail/bug-report-handoff.test.mjs
+      - name: bapX product reporting regression
+        run: |
+          node --test apps/app/src/views/thread-detail/bug-report-handoff.test.mjs
+          pnpm --filter bb-plugin-github exec vitest run --config vitest.config.ts --maxWorkers=2 app.test.tsx app.logic.test.ts agency-report.test.ts server.rpc.test.ts
+          pnpm --filter @cloudroom/templates run generate:templates
+          pnpm --filter @cloudroom/templates run test
       - name: Computer Use browser guidance checks
         run: pnpm --filter bb-plugin-computer-use run test server.test.ts
       - name: Cloudroom account settings scope checks
