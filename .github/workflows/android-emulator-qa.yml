@@ -182,6 +182,11 @@ jobs:
               "${device[@]}" shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
               "${device[@]}" shell uiautomator dump /sdcard/bapx-final.xml >/dev/null || true
               "${device[@]}" shell cat /sdcard/bapx-final.xml | grep -o 'text="[^"]\+"' | head -35 || true
+              # Only package/activity lifecycle metadata from this credential-free emulator.
+              "${device[@]}" logcat -b events -d | grep -E 'wm_(create_activity|resume_activity|pause_activity|finish_activity)|am_(proc_died|kill|crash|anr)' | grep -E 'com.android.chrome|in.bapx.agents' | tail -60 || true
+              if [[ -n ${browser:-} ]]; then
+                "${device[@]}" shell dumpsys activity exit-info "$browser" | grep -E 'reason=|description=' | head -12 || true
+              fi
               "${device[@]}" logcat -b crash -d || true
             fi
             "${device[@]}" emu kill || true
@@ -219,6 +224,7 @@ jobs:
           "${device[@]}" reverse tcp:38443 tcp:38443
           "${device[@]}" shell input keyevent KEYCODE_WAKEUP
           "${device[@]}" shell wm dismiss-keyguard
+          "${device[@]}" shell svc power stayon true
           "${device[@]}" shell settings put global window_animation_scale 0
           "${device[@]}" shell settings put global transition_animation_scale 0
           "${device[@]}" shell settings put global animator_duration_scale 0
@@ -241,7 +247,14 @@ jobs:
           "${device[@]}" install "$apk"
           "${device[@]}" shell cmd package resolve-activity --brief in.bapx.agents \
             | grep -F 'in.bapx.agents/.WorkspaceActivity'
-          "${device[@]}" shell am start -W -n in.bapx.agents/.WorkspaceActivity
+          launch_from_home() {
+            # The launcher opens a second activity (Chrome) during onCreate.
+            # -W can spend over a minute waiting for the *launcher* to draw;
+            # verify the browser and real HTTPS requests instead.
+            "${device[@]}" shell am start -a android.intent.action.MAIN \
+              -c android.intent.category.LAUNCHER -f 0x10200000 -n in.bapx.agents/.WorkspaceActivity
+          }
+          launch_from_home
           await_fixture() {
             local event=$1 count=$2
             for _ in {1..35}; do
@@ -252,7 +265,7 @@ jobs:
           }
           await_browser() {
             local resumed
-            for _ in {1..15}; do
+            for _ in {1..35}; do
               resumed=$("${device[@]}" shell dumpsys activity activities \
                 | grep -E 'mResumedActivity|topResumedActivity' || true)
               if grep -Fq "$browser/" <<< "$resumed"; then
@@ -327,9 +340,12 @@ jobs:
           # Allow a commit before simulating process death with force-stop.
           if [[ $browser == com.android.chrome ]]; then sleep 35; fi
           previous=$(grep -cx signed-in "$fixture/fixture.log")
-          "${device[@]}" shell am force-stop in.bapx.agents
           "${device[@]}" shell am force-stop "$browser"
-          "${device[@]}" shell am start -W -n in.bapx.agents/.WorkspaceActivity
+          "${device[@]}" shell am force-stop in.bapx.agents
+          for package in "$browser" in.bapx.agents; do
+            test -z "$("${device[@]}" shell pidof "$package" || true)"
+          done
+          launch_from_home
           await_fixture signed-in "$((previous + 1))"
           await_browser
           echo 'Installed the Android APK, opened an isolated HTTPS workspace and retained browser sign-in across process restarts.'
