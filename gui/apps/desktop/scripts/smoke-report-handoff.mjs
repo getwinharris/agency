@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolvePackagedAppBinary } from "./packaged-app-paths.mjs";
+import { finishReportFixture } from "./report-fixture-cleanup.mjs";
 
 const execute = promisify(execFile);
 const root = await mkdtemp(join(tmpdir(), "bapx-report-"));
@@ -125,8 +126,11 @@ async function run() {
   const direct = 'button[aria-label="File bug or feature directly"]';
   await waitFor("direct intake action", () => page.evaluate(`!!document.querySelector('${direct}')`));
   await page.evaluate(`document.querySelector('${direct}').click()`);
-  await waitFor("fresh profile reaches official GitHub setup", () => page.evaluate(`location.pathname === "/plugins/github" && !!document.querySelector('button[aria-label="Install GitHub" i]')`));
-  await page.evaluate(`document.querySelector('button[aria-label="Install GitHub" i]').click()`);
+  // Browse and the details pane can both show an "Install GitHub" button.
+  // Exercise the one in the details pane reached from the reporting shortcut.
+  const install = 'aside[aria-label="GitHub details" i] button[aria-label="Install GitHub" i]';
+  await waitFor("fresh profile reaches official GitHub setup", () => page.evaluate(`location.pathname === "/plugins/github" && !!document.querySelector('${install}')?.getClientRects().length && !document.querySelector('${install}').disabled`));
+  await page.evaluate(`document.querySelector('${install}').click()`);
   // Plugin details is itself a dialog; the install confirmation is a second portal.
   // Require the bundled source and the visible submit button in that same dialog.
   const confirm = `[...document.querySelectorAll('[role="dialog"]')].reverse().filter(d => d.getClientRects().length && d.textContent.includes('builtin:github')).flatMap(d => [...d.querySelectorAll('button')]).find(b => b.getClientRects().length && !b.disabled && b.textContent.trim().toLowerCase() === 'install github')`;
@@ -141,24 +145,45 @@ async function run() {
     const rows = Array.isArray(snapshot) ? snapshot : snapshot.plugins;
     return rows?.some(p => p.id === "github" && p.enabled === true && p.source === "builtin:github");
   });
-  await page.call("Page.navigate", { url: endpoint + route });
-  await waitFor("thread action after install", () => page.evaluate(`!!document.querySelector('${direct}')`));
+  const detail = "/plugins/github";
+  const installedSettings = "/settings/plugins/github";
+  const reportPanel = "/plugins/github/github/product-report";
+  const probe = () => page.evaluate(`(() => {
+    const at = location.pathname;
+    const shortcut = document.querySelector('${direct}');
+    const enabled = document.querySelector('[role="switch"][aria-label="Disable GitHub" i][aria-checked="true"]');
+    return {
+      route: at === ${JSON.stringify(route)} ? "thread" : at === ${JSON.stringify(detail)} ? "setup" : at === ${JSON.stringify(installedSettings)} ? "installed-settings" : at === ${JSON.stringify(reportPanel)} ? "report" : "other",
+      shortcut: !!shortcut?.getClientRects().length && !shortcut.disabled,
+      installed: !!enabled?.getClientRects().length,
+      installDialog: [...document.querySelectorAll('[role="dialog"]')].some(d => d.getClientRects().length && d.textContent.includes("builtin:github")),
+      report: [...document.querySelectorAll('h2')].some(h => h.getClientRects().length && h.textContent.trim() === "bapX product report"),
+    };
+  })()`);
+  const waitForRenderer = (label, ready) => waitFor(label, async () => {
+    const state = await probe();
+    if (!ready(state)) throw new Error("renderer state: " + JSON.stringify(state));
+    return true;
+  });
+  // Both the catalog details and installed settings routes render the checked
+  // PluginDetail switch from the same installed-plugin query as the shortcut.
+  await waitForRenderer("renderer sees installed GitHub", s =>
+    (s.route === "setup" || s.route === "installed-settings") && s.installed && !s.installDialog);
+  const documentStart = await page.evaluate("performance.timeOrigin");
+  // The browse install callback can push an extra installed-settings entry.
+  // Return to the exact earlier fixture thread, not an assumed one-step Back.
+  const history = await page.call("Page.getNavigationHistory");
+  const fixtureEntry = history.entries.slice(0, history.currentIndex).findLast(entry => entry.url === endpoint + route);
+  assert.ok(fixtureEntry, "No earlier browser history entry for the exact fixture thread.");
+  await page.call("Page.navigateToHistoryEntry", { entryId: fixtureEntry.id });
+  await waitForRenderer("back on the same fixture thread", s => s.route === "thread" && s.shortcut);
+  assert.equal(await page.evaluate("performance.timeOrigin"), documentStart, "Returning to the fixture thread must preserve the renderer cache.");
   await page.evaluate(`document.querySelector('${direct}').click()`);
-  await waitFor("real direct report panel", () => page.evaluate(`[...document.querySelectorAll('h2')].some(h=>h.textContent.trim()==='bapX product report')`));
+  await waitForRenderer("real direct report panel", s => s.route === "report" && s.report);
   assert.equal(await page.evaluate(`document.querySelector("form select").value`), "bug");
   await page.evaluate(`const s=document.querySelector("form select"); s.value="feature"; s.dispatchEvent(new Event("change",{bubbles:true}));`);
   await waitFor("feature form", () => page.evaluate(`document.querySelector("form").innerText.includes("What you need and why") && document.querySelector('form button[type="submit"]').disabled`));
-  console.log("PASS " + platform + "/" + process.arch + ": packaged native renderer + preload, both agent composer paths, direct Bug and Feature form. No real submission.");
 }
 
-try { await run(); } finally {
-  for (const ws of channels) ws.close();
-  for (const child of children.reverse()) {
-    if (child.exitCode !== null || child.signalCode || child.startupError) continue;
-    const exited = once(child, "exit");
-    child.kill("SIGTERM");
-    await Promise.race([exited, delay(3500, undefined, { ref: false })]);
-    if (child.exitCode === null && !child.signalCode) { child.kill("SIGKILL"); await Promise.race([exited, delay(2000, undefined, { ref: false })]); }
-  }
-  await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
-}
+await finishReportFixture(run, { root, children, channels });
+console.log("PASS " + platform + "/" + process.arch + ": packaged native renderer + preload, both agent composer paths, direct Bug and Feature form. No real submission. Fixture removed.");
