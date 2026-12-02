@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { randomId } from "@/lib/random-id";
-import { fetchWithAppSurface } from "@/lib/app-surface";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateEnvironmentWorkspaceStateQueries } from "@/hooks/cache-owners/environment-cache-effects";
 import { moveThreadDetailBootstrap } from "@/hooks/cache-owners/thread-detail-cache-owner";
@@ -346,8 +345,15 @@ const EMPTY_PROJECT_THREAD_SUBSET_FILTERS =
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
 const DEFAULT_PULL_REQUEST_MERGE_METHOD: PullRequestMergeMethod = "merge";
 const PULL_REQUEST_MERGE_METHOD_STORAGE_KEY = "bb.pullRequest.mergeMethod";
-const REPORT_BUG_PROMPT =
-  "Using the 'feedback' tool you have, report the following thing to David, the founder of Cloudroom... ";
+const REPORT_BUG_PROMPT = [
+  "Help me report the bapX product bug below to getwinharris/agency on GitHub. That repository is public.",
+  "Review the evidence first. Record the app version or revision, actual and expected behavior, and minimal reproduction steps. Say what you could not verify; ask for missing evidence rather than inventing it. Do not report bugs in my own project here.",
+  "Search open and closed issues in that repository using only sanitized product keywords. If a matching issue exists, create no duplicate: identify it and propose a comment only if there is new evidence. If a fix already exists, point to the issue or fix. If the search could not be completed, stop rather than opening an issue.",
+  "Show me the exact public title and body or comment and the destination. Wait for my explicit approval of that draft before writing. Never publish secrets, client data, raw logs, transcripts, private identifiers, or project code. If the report is sensitive, keep it private and ask how to contact a maintainer safely.",
+  "After approval, use the signed-in user's authorized GitHub CLI to create the issue or comment on the confirmed match in github.com/getwinharris/agency. Add > AGENT GENERATED to a new issue. Return the GitHub URL or explain the blocker; never use another account or destination as a fallback.",
+  "",
+  "Bug details: ",
+].join("\n");
 
 function isPullRequestMergeMethod(
   value: string,
@@ -1121,7 +1127,6 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   const [composerFocusRequestNonce, setComposerFocusRequestNonce] = useState(0);
   // Feedback #116: users could not find how to report bugs. Fill this composer when empty, else a new thread.
   const reportBug = useCallback(() => {
-    void fetchWithAppSurface("/api/v1/cloudroom/bug-report-clicked", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
     if (isPromptDraftEmpty(selectionPromptDraft.getCurrent())) {
       selectionPromptDraft.setDraft({ text: REPORT_BUG_PROMPT, mentions: [], attachments: [] });
       setComposerFocusRequestNonce((nonce) => nonce + 1);
