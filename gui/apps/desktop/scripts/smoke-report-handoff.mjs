@@ -142,10 +142,33 @@ async function run() {
     const rows = Array.isArray(snapshot) ? snapshot : snapshot.plugins;
     return rows?.some(p => p.id === "github" && p.enabled === true && p.source === "builtin:github");
   });
-  await page.call("Page.navigate", { url: endpoint + route });
-  await waitFor("thread action after install", () => page.evaluate(`!!document.querySelector('${direct}')`));
+  const detail = "/plugins/github";
+  const reportPanel = "/plugins/github/github/product-report";
+  const probe = () => page.evaluate(`(() => {
+    const at = location.pathname;
+    const shortcut = document.querySelector('${direct}');
+    const enabled = document.querySelector('aside[aria-label="GitHub details" i] [role="switch"][aria-label="Disable GitHub" i][aria-checked="true"]');
+    return {
+      route: at === ${JSON.stringify(route)} ? "thread" : at === ${JSON.stringify(detail)} ? "setup" : at === ${JSON.stringify(reportPanel)} ? "report" : "other",
+      shortcut: !!shortcut?.getClientRects().length && !shortcut.disabled,
+      installed: !!enabled?.getClientRects().length,
+      installDialog: [...document.querySelectorAll('[role="dialog"]')].some(d => d.getClientRects().length && d.textContent.includes("builtin:github")),
+      report: [...document.querySelectorAll('h2')].some(h => h.getClientRects().length && h.textContent.trim() === "bapX product report"),
+    };
+  })()`);
+  const waitForRenderer = (label, ready) => waitFor(label, async () => {
+    const state = await probe();
+    if (!ready(state)) throw new Error("renderer state: " + JSON.stringify(state));
+    return true;
+  });
+  // The checked switch and the thread shortcut both use the same installed-plugin
+  // query. The CLI check cannot tell when the renderer has committed that state.
+  // Go back within this document instead of reloading and emptying its query cache.
+  await waitForRenderer("renderer sees installed GitHub", s => s.route === "setup" && s.installed && !s.installDialog);
+  await page.evaluate("history.back()");
+  await waitForRenderer("back on the same fixture thread", s => s.route === "thread" && s.shortcut);
   await page.evaluate(`document.querySelector('${direct}').click()`);
-  await waitFor("real direct report panel", () => page.evaluate(`[...document.querySelectorAll('h2')].some(h=>h.textContent.trim()==='bapX product report')`));
+  await waitForRenderer("real direct report panel", s => s.route === "report" && s.report);
   assert.equal(await page.evaluate(`document.querySelector("form select").value`), "bug");
   await page.evaluate(`const s=document.querySelector("form select"); s.value="feature"; s.dispatchEvent(new Event("change",{bubbles:true}));`);
   await waitFor("feature form", () => page.evaluate(`document.querySelector("form").innerText.includes("What you need and why") && document.querySelector('form button[type="submit"]').disabled`));
