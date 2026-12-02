@@ -50,7 +50,7 @@ async function connect(target) {
   const requests = [];
   ws.addEventListener("message", ({ data }) => {
     const m = JSON.parse(data);
-    if (m.method === "Network.requestWillBeSent") requests.push(m.params.request);
+    if (m.method === "Network.requestWillBeSent") requests.push({ method: m.params.request.method, url: m.params.request.url });
     if (m.id) pending.get(m.id)?.(m);
   });
   const call = async (method, params = {}) => {
@@ -127,8 +127,14 @@ async function run() {
   await page.evaluate(`document.querySelector('${direct}').click()`);
   await waitFor("fresh profile reaches official GitHub setup", () => page.evaluate(`location.pathname === "/plugins/github" && !!document.querySelector('button[aria-label="Install GitHub" i]')`));
   await page.evaluate(`document.querySelector('button[aria-label="Install GitHub" i]').click()`);
-  const confirm = `[...document.querySelectorAll('[role="dialog"] button')].find(b=>!b.disabled && b.innerText.trim().toLowerCase() === 'install github')`;
-  await waitFor("bundled GitHub install review", () => page.evaluate(`document.querySelector('[role="dialog"]')?.innerText.includes('builtin:github') && !!(${confirm})`));
+  // Plugin details is itself a dialog; the install confirmation is a second portal.
+  // Require the bundled source and the visible submit button in that same dialog.
+  const confirm = `[...document.querySelectorAll('[role="dialog"]')].reverse().filter(d => d.getClientRects().length && d.textContent.includes('builtin:github')).flatMap(d => [...d.querySelectorAll('button')]).find(b => b.getClientRects().length && !b.disabled && b.textContent.trim().toLowerCase() === 'install github')`;
+  await waitFor("bundled GitHub install review", async () => {
+    if (await page.evaluate(`!!(${confirm})`)) return true;
+    const state = await page.evaluate(`[...document.querySelectorAll('[role="dialog"]')].map(d => ({ hasBundledSource: d.textContent.includes('builtin:github'), visible: !!d.getClientRects().length, buttons: [...d.querySelectorAll('button')].map(b => (b.textContent || b.getAttribute('aria-label') || '').trim()).filter(t => /install|cancel|github/i.test(t)).slice(-6) }))`);
+    throw new Error("dialog state: " + JSON.stringify(state));
+  });
   await page.evaluate(`(${confirm}).click()`);
   await waitFor("official plugin install completed", async () => {
     const snapshot = await cli("plugin", "list");
