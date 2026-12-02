@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolvePackagedAppBinary } from "./packaged-app-paths.mjs";
+import { finishReportFixture } from "./report-fixture-cleanup.mjs";
 
 const execute = promisify(execFile);
 const root = await mkdtemp(join(tmpdir(), "bapx-report-"));
@@ -148,17 +149,7 @@ async function run() {
   assert.equal(await page.evaluate(`document.querySelector("form select").value`), "bug");
   await page.evaluate(`const s=document.querySelector("form select"); s.value="feature"; s.dispatchEvent(new Event("change",{bubbles:true}));`);
   await waitFor("feature form", () => page.evaluate(`document.querySelector("form").innerText.includes("What you need and why") && document.querySelector('form button[type="submit"]').disabled`));
-  console.log("PASS " + platform + "/" + process.arch + ": packaged native renderer + preload, both agent composer paths, direct Bug and Feature form. No real submission.");
 }
 
-try { await run(); } finally {
-  for (const ws of channels) ws.close();
-  for (const child of children.reverse()) {
-    if (child.exitCode !== null || child.signalCode || child.startupError) continue;
-    const exited = once(child, "exit");
-    child.kill("SIGTERM");
-    await Promise.race([exited, delay(3500, undefined, { ref: false })]);
-    if (child.exitCode === null && !child.signalCode) { child.kill("SIGKILL"); await Promise.race([exited, delay(2000, undefined, { ref: false })]); }
-  }
-  await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
-}
+await finishReportFixture(run, { root, children, channels });
+console.log("PASS " + platform + "/" + process.arch + ": packaged native renderer + preload, both agent composer paths, direct Bug and Feature form. No real submission. Fixture removed.");
