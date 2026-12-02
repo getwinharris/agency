@@ -37,10 +37,14 @@ and set the corresponding `versionName`.
 
 ## Emulator checks in pull requests
 
-Changes to the Android app or its QA workflow trigger a disposable Android
-emulator test. It uses a temporary signing key and an isolated HTTPS
+Changes to the Android app, GitHub plugin, or Android QA workflow trigger a
+disposable Android emulator test. It uses a temporary signing key and an isolated HTTPS
 fixture to verify first launch, test sign-in, and session retention on
-relaunch. It does not publish an APK or verify a hosted workspace.
+relaunch. In that same browser, it mounts the shipped GitHub plugin reporting panel
+in a test host. With disposable fields and ADB taps, it checks an exact bug
+duplicate blocks a new draft and a feature draft points to the intended repository.
+The GitHub search response is simulated. It never submits an issue, publishes
+an APK, or verifies a real hosted workspace.
 
 ## Verify on a device
 

@@ -31,6 +31,7 @@ describe("github panel routes", () => {
       { view: "issues" },
       { view: "pulls" },
       { view: "new" },
+      { view: "product-report" },
       { view: "issue", repo: "acme/widgets", number: 7 },
       { view: "pull", repo: "get-bb/bb", number: 42 },
     ];
@@ -50,6 +51,7 @@ describe("github panel routes", () => {
     expect(parseSubPath("issues/acme/widgets/7/extra")).toEqual({
       view: "issues",
     });
+    expect(parseSubPath("product-report/extra")).toEqual({ view: "issues" });
     expect(parseSubPath("")).toEqual({ view: "issues" });
   });
 });

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { AGENCY_REPORT_REPOSITORY, reviewAgencyReport } from "./agency-report.js";
 
 const SYNC_INTERVAL_MS = 15 * 60_000;
 const SYNC_RETRY_MAX_MS = 5 * 60_000;
@@ -233,6 +234,29 @@ export const githubRpcContract = defineRpcContract({
   commentIssue: {
     input: itemInputSchema.extend({ body: nonBlankStringSchema }).strict(),
     output: okResultSchema,
+  },
+  reviewAgencyReport: {
+    experimental_description:
+      "Check Agency bugs and feature requests and prepare a public draft for the user to submit on GitHub. Does not post.",
+    input: z.object({
+      kind: z.enum(["bug", "feature"]),
+      title: z.string().max(120),
+      details: z.string().max(1500),
+      searchTerms: z.string().max(80),
+    }).strict(),
+    output: z.object({
+      repository: z.literal(AGENCY_REPORT_REPOSITORY),
+      title: z.string(),
+      body: z.string(),
+      reviewUrl: z.string().nullable(),
+      matches: z.array(z.object({
+        number: itemNumberSchema,
+        title: z.string(),
+        state: z.enum(["open", "closed"]),
+        url: z.string(),
+        exactTitle: z.boolean(),
+      }).strict()),
+    }).strict(),
   },
   createIssue: {
     input: z
@@ -1546,6 +1570,10 @@ export default async function plugin(room: BbPluginApi) {
         body,
       ]);
       return { ok: true };
+    },
+
+    async reviewAgencyReport(input) {
+      return await reviewAgencyReport(gh, input);
     },
 
     async createIssue(input) {
