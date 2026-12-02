@@ -183,6 +183,7 @@ case "$*" in
   "--version") echo "gh version 2.96.0 (fake)";;
   "auth status --hostname github.com --active") echo "authenticated";;
   "api user") printf '%s\n' '{"login":"octocat"}';;
+  'api --hostname github.com --method GET repos/getwinharris/agency/issues -f state=all -f sort=created -f direction=asc -F per_page=100 -F page=1 --jq map({number,title,state,html_url,isPullRequest:has("pull_request")})') printf '%s\n' '[]';;
   'api --hostname github.com --method GET search/issues -f q=repo:getwinharris/agency is:issue in:title "library" "filter" -F per_page=30') printf '%s\n' '{"total_count":0,"incomplete_results":false,"items":[]}';;
   "api repos/acme/widgets/assignees?per_page=100") printf '%s\n' '[{"login":"zoe"},{"login":"alice"},{"login":""}]';;
   "api repos/acme/widgets/labels?per_page=100") printf '%s\n' '[{"name":"triage"},{"name":" bug "},{"name":""}]';;
@@ -235,7 +236,12 @@ describe("github plugin RPC behavior", () => {
       ),
       matches: [],
     });
-    expect(ghCalls().slice(start).filter((call) => call !== "--version")).toEqual([
+    expect(
+      ghCalls()
+        .slice(start)
+        .filter((call) => call !== "--version"),
+    ).toEqual([
+      'api --hostname github.com --method GET repos/getwinharris/agency/issues -f state=all -f sort=created -f direction=asc -F per_page=100 -F page=1 --jq map({number,title,state,html_url,isPullRequest:has("pull_request")})',
       'api --hostname github.com --method GET search/issues -f q=repo:getwinharris/agency is:issue in:title "library" "filter" -F per_page=30',
     ]);
     const afterReview = ghCalls();

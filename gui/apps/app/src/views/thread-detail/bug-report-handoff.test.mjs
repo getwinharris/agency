@@ -11,6 +11,8 @@ test("both paths start a first-party, review-first report without auto-sending",
   assert.match(prompt, /actual and expected/);
   assert.match(prompt, /explicit approval/);
   assert.match(prompt, /normal harness command approval/);
+  assert.match(prompt, /only an enabled github plugin from builtin:github/);
+  assert.match(view, /plugin.id === "github" && plugin.enabled && plugin.source === "builtin:github"/);
   assert.match(prompt, /Verify and return the resulting GitHub link/);
   assert.match(prompt, /create no duplicate/);
   assert.match(prompt, /client data/);

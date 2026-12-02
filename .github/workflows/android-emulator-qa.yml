@@ -3,7 +3,10 @@ name: Android emulator QA
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['gui/apps/android/**', '.github/workflows/android-emulator-qa.yml']
+    paths:
+      - 'gui/apps/android/**'
+      - 'gui/plugins/github/**'
+      - '.github/workflows/android-emulator-qa.yml'
 
 permissions:
   contents: read
@@ -16,6 +19,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: gui/.nvmrc
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          package_json_file: gui/package.json
+      - name: Bundle the actual report panel for the isolated browser fixture
+        working-directory: gui
+        run: |
+          pnpm --filter bb-plugin-github... --filter . install --frozen-lockfile --ignore-scripts
+          export NODE_PATH="$PWD/plugins/github/node_modules:$PWD/packages/plugin-sdk/node_modules"
+          pnpm exec esbuild apps/android/qa/product-report.js --bundle --platform=browser \
+            --conditions=source --tsconfig=plugins/github/tsconfig.json --define:process.env.NODE_ENV='"test"' \
+            --outfile="$RUNNER_TEMP/bapx-android-report-fixture.js"
       - name: Enable Android virtualization
         run: |
           test -c /dev/kvm
@@ -86,7 +103,36 @@ jobs:
           root = Path(os.environ["FIXTURE"])
 
           class Fixture(BaseHTTPRequestHandler):
+              def fixture_session(self):
+                  cookies = SimpleCookie(self.headers.get("Cookie", ""))
+                  return "fixture_session" in cookies and cookies["fixture_session"].value == "active"
+
+              def do_POST(self):
+                  events = {"/qa-state/" + event for event in ("bug-ready", "bug-passed", "feature-ready", "feature-passed", "failed")}
+                  if self.path not in events or not self.fixture_session():
+                      self.send_error(403)
+                      return
+                  print(self.path.rsplit("/", 1)[1], flush=True)
+                  self.send_response(204)
+                  self.end_headers()
+
               def do_GET(self):
+                  report = "/plugins/github/github/product-report"
+                  if self.path in (report, "/qa-report.js"):
+                      if not self.fixture_session():
+                          self.send_error(403)
+                          return
+                      js = self.path == "/qa-report.js"
+                      body = ((Path(os.environ["RUNNER_TEMP"]) / "bapx-android-report-fixture.js").read_bytes()
+                              if js else b'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body><script src="/qa-report.js"></script></body>')
+                      self.send_response(200)
+                      self.send_header("Content-Type", "text/javascript" if js else "text/html; charset=utf-8")
+                      self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+                      self.send_header("Cache-Control", "no-store")
+                      self.send_header("Content-Length", str(len(body)))
+                      self.end_headers()
+                      self.wfile.write(body)
+                      return
                   if self.path == "/sign-in":
                       self.send_response(303)
                       self.send_header("Set-Cookie", "fixture_session=active; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600")
@@ -99,7 +145,7 @@ jobs:
                   cookies = SimpleCookie(self.headers.get("Cookie", ""))
                   signed_in = "fixture_session" in cookies and cookies["fixture_session"].value == "active"
                   print("signed-in" if signed_in else "signed-out", flush=True)
-                  content = "<h1>Fixture session active</h1>" if signed_in else '<a href="/sign-in">Sign in to test workspace</a>'
+                  content = '<h1>Fixture session active</h1><a href="/plugins/github/github/product-report">Check product reporting</a>' if signed_in else '<a href="/sign-in">Sign in to test workspace</a>'
                   body = ("<!doctype html><meta name=viewport content=\"width=device-width,initial-scale=1\">"
                           "<title>bapX Android HTTPS fixture</title><main>" + content + "</main>").encode()
                   self.send_response(200)
@@ -263,3 +309,18 @@ jobs:
           await_fixture signed-in "$((previous + 1))"
           await_browser
           echo 'Installed the Android APK, opened an isolated HTTPS workspace and retained browser sign-in across process restarts.'
+
+          tap_when_visible() {
+            for _ in {1..8}; do
+              if tap_control "$1"; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          tap_when_visible 'Check product reporting'
+          for kind in bug feature; do
+            await_fixture "$kind-ready" 1
+            tap_when_visible 'Search and review'
+            await_fixture "$kind-passed" 1
+          done
+          echo 'Android browser exercised the actual report panel: an exact bug duplicate offered no new draft, and a feature draft had the correct destination and was invalidated after editing. GitHub reads were simulated; nothing was filed.'
