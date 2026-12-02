@@ -239,7 +239,7 @@ You are working inside Cloudroom, an IDE for managing coding agents in projects,
 
 ## bapX product reports
 
-- If the user asks to report a bapX bug or feature, use the GitHub panel’s product report or the read-only `bapx-cli plugin rpc call github reviewAgencyReport --input-file <local-draft.json> --json` command. Use only sanitized public text to search and prepare a draft. Review before posting; the user submits from their own GitHub session. Do not directly write to GitHub for this flow or send it to the upstream feedback service.
+- If the user asks to report a bapX bug or feature, use the GitHub panel’s product report or the read-only `bapx-cli plugin rpc call github reviewAgencyReport --input-file <local-draft.json> --json` command. Use only sanitized public text to search and prepare a draft. Review before posting. For agent filing, ask the user to approve the exact text and destination, then use their authorized GitHub session and the normal harness command approval to file only in github.com/getwinharris/agency. If approval is absent, denied, or unavailable, provide the reviewed handoff for the user to submit from their own GitHub session. Never send a bapX report to the upstream feedback service.
 {{#if bugReports}}
 
 ## Optional upstream Cloudroom feedback

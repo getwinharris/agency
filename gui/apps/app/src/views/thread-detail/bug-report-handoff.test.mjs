@@ -10,6 +10,8 @@ test("both paths start a first-party, review-first report without auto-sending",
   assert.match(prompt, /open and closed issues/);
   assert.match(prompt, /actual and expected/);
   assert.match(prompt, /explicit approval/);
+  assert.match(prompt, /normal harness command approval/);
+  assert.match(prompt, /Verify and return the resulting GitHub link/);
   assert.match(prompt, /create no duplicate/);
   assert.match(prompt, /client data/);
   assert.doesNotMatch(prompt, /David|Cloudroom|feedback tool/);

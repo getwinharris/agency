@@ -2,42 +2,108 @@
 
 import { describe, expect, it } from "vitest";
 import { act } from "react";
-import { fireEvent } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("./app"));
 
+// Use the native setter (not React's tracked instance setter) to mimic user
+// input without relying on an undeclared testing-library dependency.
+async function enterReportValue(field: HTMLElement, value: string) {
+  await act(async () => {
+    if (field instanceof HTMLSelectElement) {
+      field.value = value;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    const prototype =
+      field instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    const setValue = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+    if (!setValue) throw new Error("Native form value setter missing");
+    setValue.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function clickReportControl(control: HTMLElement) {
+  await act(async () => {
+    control.click();
+  });
+}
+
 describe("GitHub app navigation", () => {
   it("reviews a feature without writing, shows matches, and invalidates an edited review", async () => {
-    const slot = renderSlot(app.navPanels[0]!, { subPath: "product-report" }, {
-      rpc: {
-        status: () => ({ ghOk: true, ghState: "ready", ghError: null, repos: [], lastSyncedAt: null }),
-        reviewAgencyReport: () => ({
-          repository: "getwinharris/agency",
-          title: "Feature: timeline export",
-          body: "Export a short timeline for the user's review.",
-          reviewUrl: "https://github.com/getwinharris/agency/issues/new?title=Timeline",
-          matches: [{
-            number: 7, title: "Related export", state: "closed",
-            url: "https://github.com/getwinharris/agency/issues/7", exactTitle: false,
-          }],
-        }),
+    const slot = renderSlot(
+      app.navPanels[0]!,
+      { subPath: "product-report" },
+      {
+        rpc: {
+          status: () => ({
+            ghOk: true,
+            ghState: "ready",
+            ghError: null,
+            repos: [],
+            lastSyncedAt: null,
+          }),
+          reviewAgencyReport: () => ({
+            repository: "getwinharris/agency",
+            title: "Feature: timeline export",
+            body: "Export a short timeline for the user's review.",
+            reviewUrl:
+              "https://github.com/getwinharris/agency/issues/new?title=Timeline",
+            matches: [
+              {
+                number: 7,
+                title: "Related export",
+                state: "closed",
+                url: "https://github.com/getwinharris/agency/issues/7",
+                exactTitle: false,
+              },
+            ],
+          }),
+        },
       },
-    });
+    );
     try {
-      fireEvent.change(slot.getByLabelText("Report type"), { target: { value: "feature" } });
-      fireEvent.change(slot.getByLabelText("Title"), { target: { value: "Timeline export" } });
-      fireEvent.change(slot.getByLabelText("What you need and why"), { target: { value: "Export a short timeline for the user's review." } });
-      fireEvent.change(slot.getByLabelText("Public keywords to find related issues"), { target: { value: "timeline export" } });
-      fireEvent.click(slot.getByRole("button", { name: "Search and review" }));
+      await enterReportValue(slot.getByLabelText("Report type"), "feature");
+      await enterReportValue(slot.getByLabelText("Title"), "Timeline export");
+      await enterReportValue(
+        slot.getByLabelText("What you need and why"),
+        "Export a short timeline for the user's review.",
+      );
+      await enterReportValue(
+        slot.getByLabelText("Public keywords to find related issues"),
+        "timeline export",
+      );
+      await clickReportControl(
+        slot.getByRole("button", { name: "Search and review" }),
+      );
       expect(await slot.findByText("Review what will be public")).toBeTruthy();
-      expect(slot.getByRole("link", { name: "#7 Related export (closed)" }).getAttribute("href")).toBe("https://github.com/getwinharris/agency/issues/7");
-      expect(slot.queryByRole("link", { name: "Open reviewed draft on GitHub" })).toBeNull();
-      fireEvent.click(slot.getByLabelText("None of these covers my report"));
-      expect(slot.getByRole("link", { name: "Open reviewed draft on GitHub" }).getAttribute("rel")).toBe("noopener noreferrer");
-      fireEvent.change(slot.getByLabelText("Title"), { target: { value: "Edited" } });
-      expect(slot.queryByRole("link", { name: "Open reviewed draft on GitHub" })).toBeNull();
-      expect(slot.rpcCalls.map((call) => call.method)).toEqual(["status", "reviewAgencyReport"]);
+      expect(
+        slot
+          .getByRole("link", { name: "#7 Related export (closed)" })
+          .getAttribute("href"),
+      ).toBe("https://github.com/getwinharris/agency/issues/7");
+      expect(
+        slot.queryByRole("link", { name: "Open reviewed draft on GitHub" }),
+      ).toBeNull();
+      await clickReportControl(
+        slot.getByLabelText("None of these covers my report"),
+      );
+      expect(
+        slot
+          .getByRole("link", { name: "Open reviewed draft on GitHub" })
+          .getAttribute("rel"),
+      ).toBe("noopener noreferrer");
+      await enterReportValue(slot.getByLabelText("Title"), "Edited");
+      expect(
+        slot.queryByRole("link", { name: "Open reviewed draft on GitHub" }),
+      ).toBeNull();
+      expect(slot.rpcCalls.map((call) => call.method)).toEqual([
+        "status",
+        "reviewAgencyReport",
+      ]);
     } finally {
       slot.lifecycle.unmount();
     }
