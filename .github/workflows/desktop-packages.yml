@@ -150,6 +150,9 @@ jobs:
               throw "The $extension CLI aliases report different versions"
             }
           }
+      - name: Exercise packaged bug and feature report UI
+        if: matrix.platform != 'linux-x64'
+        run: node apps/desktop/scripts/smoke-report-handoff.mjs
       - name: Verify Linux AppImage
         if: matrix.platform == 'linux-x64'
         run: |

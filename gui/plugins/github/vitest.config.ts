@@ -1,7 +1,23 @@
-import { defineConfig } from "vitest/config";
+import path from "node:path";
+import {
+  defineWorkspaceTestConfig,
+  sharedWorkerProjects,
+} from "../../vitest.shared.js";
 
-export default defineConfig({
+export default defineWorkspaceTestConfig({
+  resolve: {
+    alias: {
+      "@": path.resolve(import.meta.dirname, "."),
+    },
+  },
   test: {
-    include: ["*.test.ts", "*.test.tsx"],
+    silent: "passed-only",
+    projects: sharedWorkerProjects({
+      pkgDir: import.meta.dirname,
+      aliases: { "@": path.resolve(import.meta.dirname, ".") },
+      name: "bb-plugin-github",
+      include: ["**/*.test.{ts,tsx}"],
+      exclude: ["node_modules/**"],
+    }),
   },
 });

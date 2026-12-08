@@ -1236,7 +1236,7 @@ export function PrivacySettingsSection({
 
         <SettingsWithControl
           label="Send agent feedback"
-          description="Let your agents send Cloudroom bugs, friction, and ideas straight to our founder, so we can fix them fast. Never your code or secrets."
+          description="Allow the separate upstream Cloudroom feedback command when explicitly requested. For bapX bugs and feature requests, use the product report in the GitHub panel."
         >
           <Switch
             checked={bugReportsEnabled}

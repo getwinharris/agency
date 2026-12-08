@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { randomId } from "@/lib/random-id";
-import { fetchWithAppSurface } from "@/lib/app-surface";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateEnvironmentWorkspaceStateQueries } from "@/hooks/cache-owners/environment-cache-effects";
 import { moveThreadDetailBootstrap } from "@/hooks/cache-owners/thread-detail-cache-owner";
@@ -120,6 +119,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { useLocalOpenTargets } from "@/hooks/useLocalOpenTargets";
 import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import { useConnectionAwareQueryState } from "@/hooks/queries/connection-aware-query-state";
 import {
   useCloseThreadTerminal,
@@ -160,6 +160,8 @@ import {
 import { createLocalStorageEnumStorage } from "@/lib/browser-storage";
 import {
   getProjectComposeRoutePath,
+  getPluginPanelRoutePath,
+  getPluginDetailRoutePath,
   getRootComposeRoutePath,
   getThreadRoutePath,
   isRoutePath,
@@ -342,8 +344,15 @@ const EMPTY_PROJECT_THREAD_SUBSET_FILTERS =
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
 const DEFAULT_PULL_REQUEST_MERGE_METHOD: PullRequestMergeMethod = "merge";
 const PULL_REQUEST_MERGE_METHOD_STORAGE_KEY = "bb.pullRequest.mergeMethod";
-const REPORT_BUG_PROMPT =
-  "Using the 'feedback' tool you have, report the following thing to David, the founder of Cloudroom... ";
+const REPORT_BUG_PROMPT = [
+  "Help me report a bapX product bug or feature request to getwinharris/agency on GitHub. That repository is public.",
+  "Review the evidence first. Record the app version or revision, actual and expected behavior, and minimal reproduction steps. For a feature request, describe the unmet need and why it matters. Say what you could not verify; ask rather than inventing evidence. Do not report issues in my own project here.",
+  "Check bapx-cli plugin list --json first: only an enabled github plugin from builtin:github is approved for this report. Then use bapx-cli plugin rpc call github reviewAgencyReport --input-file <local-draft.json> --json to search open and closed issues using only sanitized product keywords. The draft JSON has kind (bug or feature), title, details, and searchTerms. If the official GitHub plugin is unavailable, stop and point to plugin setup. Never put private data in that file. If a matching issue exists, create no duplicate: identify it and propose a comment only if there is new evidence. If a fix already exists, point to the issue or fix. If the search could not be completed, stop rather than opening an issue.",
+  "Show me the exact public title and body or comment and the destination. Wait for my explicit approval of that draft before writing. Never publish secrets, client data, raw logs, transcripts, private identifiers, or project code. If the report is sensitive, keep it private and ask how to contact a maintainer safely.",
+  "For an agent-filed report, add > AGENT GENERATED to the draft before asking me to approve it. Only after I explicitly approve the exact draft and its destination, use my authorized gh session and the normal harness command approval to create the issue or add the approved comment in github.com/getwinharris/agency. Verify and return the resulting GitHub link. If approval is unavailable or denied, or identity is missing, give me the reviewed handoff for manual submission; do not bypass the gate or use upstream feedback.",
+  "",
+  "Report details: ",
+].join("\n");
 
 function isPullRequestMergeMethod(
   value: string,
@@ -1122,9 +1131,10 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
   );
   const addQuoteToComposer = selectionPromptDraft.addQuote;
   const [composerFocusRequestNonce, setComposerFocusRequestNonce] = useState(0);
+  const { data: productReportPlugins } = usePluginList({ enabled: true });
+  const githubReportingAvailable = productReportPlugins?.plugins.some((plugin) => plugin.id === "github" && plugin.enabled && plugin.source === "builtin:github") === true;
   // Feedback #116: users could not find how to report bugs. Fill this composer when empty, else a new thread.
   const reportBug = useCallback(() => {
-    void fetchWithAppSurface("/api/v1/cloudroom/bug-report-clicked", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
     if (isPromptDraftEmpty(selectionPromptDraft.getCurrent())) {
       selectionPromptDraft.setDraft({ text: REPORT_BUG_PROMPT, mentions: [], attachments: [] });
       setComposerFocusRequestNonce((nonce) => nonce + 1);
@@ -2891,6 +2901,19 @@ function ThreadDetailViewInternal(props: ThreadRoutePathArgs) {
           >
             <Icon name="Bug" className="size-3.5" />
             {showReportBugIconOnly ? null : "Report a bug"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+            aria-label="File bug or feature directly"
+            onClick={() => void navigate(githubReportingAvailable
+              ? getPluginPanelRoutePath({ pluginId: "github", path: "github", subPath: "product-report" })
+              : getPluginDetailRoutePath({ pluginId: "github" }))}
+          >
+            <Icon name="Github" className="size-3.5" aria-hidden />
+            <span className="hidden md:inline">File directly</span>
           </Button>
           <ThreadShareButton threadId={thread.id} />
         </>
