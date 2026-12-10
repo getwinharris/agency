@@ -657,6 +657,29 @@ For callable MCP tools, register the tool server separately through the native
 client's MCP commands. Codex, OpenCode, and Hermes each provide `mcp add` and
 `mcp list` for managing their own server connections.
 
+#### Read a published site's revision over MCP
+
+The read-only site connector uses Streamable HTTP at `https://bapx.in/mcp`.
+An operator can grant one client access to the selected publication of one
+approved project for 24 hours. Ask the operator for a separate credential for
+each client. Store it in the client's secret store. The server checks the
+project binding on every read and accepts revocation immediately on subsequent
+requests.
+
+For Codex, set `BAPX_SITE_TOKEN` privately in the client environment and
+register the endpoint:
+
+```sh
+codex mcp add bapx-site --url https://bapx.in/mcp --bearer-token-env-var BAPX_SITE_TOKEN
+```
+
+Clients supporting Streamable HTTP and a bearer header can call
+`bapx_site_status` with empty arguments. It returns the assigned hostname
+and the revision selected in the publication store. Confirm public DNS, TLS
+and HTTP reachability separately. The tool cannot publish, browse other sites,
+use a model, or run a sandbox task. See the
+[operator guide](../../deploy/README.md#issue-a-read-only-site-connection).
+
 #### bapX enterprise workflow skill
 
 Use the [bapX enterprise workflow skill](../../skills/bapx-enterprise-workflow/SKILL.md)
