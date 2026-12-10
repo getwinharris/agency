@@ -30,7 +30,8 @@ export function adminWorkspace(embedded = false) {
     <aside id="side-menu" class="sidebar" aria-label="Admin navigation" hidden>
       <nav aria-label="Workspace">
         ${embedded ? `<h2>Hosting</h2>
-        <button class="nav-button" type="button" id="nav-websites" aria-controls="websites">Websites</button>` : ""}
+        <button class="nav-button" type="button" id="nav-websites" aria-controls="websites">Websites</button>
+        <button class="nav-button" type="button" id="nav-domains" aria-controls="domains">Domains</button>` : ""}
         <h2>MediaHub</h2>
         <button type="button" class="nav-button" id="nav-inbox" aria-controls="inbox" aria-current="page">
           <span class="nav-icon icon-inbox" aria-hidden="true"></span><span>Inquiries</span>
@@ -56,6 +57,23 @@ export function adminWorkspace(embedded = false) {
           <div><dt>Assigned hostname</dt><dd id="website-hostname"></dd></div>
           <div><dt>Selected release</dt><dd id="website-revision"></dd></div>
         </dl>
+      </section>
+      <section id="domains" class="workspace" aria-labelledby="domains-title" hidden>
+        <header class="page-heading"><h1 id="domains-title">Domains</h1></header>
+        <section class="panel" aria-labelledby="dns-heading">
+          <div class="panel-header"><h2 id="dns-heading">DNS records</h2>
+            <p>Records are cached by the platform resolver until their TTL expires.</p></div>
+          <div class="dns-controls">
+            <label for="dns-name">DNS name<select id="dns-name"></select></label>
+            <label for="dns-type">Record type<select id="dns-type"></select></label>
+            <button type="button" class="control" id="check-dns">Check records</button>
+          </div>
+          <p class="notice dns-notice" id="dns-status" role="status"></p>
+          <div class="table-wrap" id="dns-answer" hidden>
+            <table aria-labelledby="dns-heading"><thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">TTL (seconds)</th></tr></thead>
+              <tbody id="dns-records"></tbody></table>
+          </div>
+        </section>
       </section>` : ""}
       <section id="inbox" class="workspace" aria-labelledby="inbox-title" hidden>
         <header class="page-heading">

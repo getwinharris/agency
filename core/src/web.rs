@@ -30,6 +30,7 @@ use std::{
 
 const MEDIAHUB: &str = "mediahub.bapx.in";
 const APEX: &str = "bapx.in";
+const PILOT_HOST: &str = "sandbox-check.app.bapx.in";
 const APP: &str = "app.bapx.in";
 const APEX_ORIGIN: &str = "https://bapx.in";
 const MEDIAHUB_ORIGIN: &str = "https://mediahub.bapx.in";
