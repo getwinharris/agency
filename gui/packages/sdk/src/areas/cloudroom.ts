@@ -405,7 +405,7 @@ export interface CloudroomArea {
   /** This Mac's MCP servers. `CloudEnvironment.mcp` says which ones every new cloud thread gets. */
   macMcpServers(signal?: AbortSignal): Promise<{ servers: MacMcpServer[] }>;
   /** Copies MCP servers from this Mac to the Cloud environment, or removes them. */
-  setCloudMcp(change: { names: string[]; cloud: boolean }): Promise<CloudEnvironment>;
+  setCloudMcp(change: { names: string[]; cloud: boolean }, revision?: string): Promise<CloudEnvironment>;
   /** Starts a one-time cloud sign-in to an MCP server; open `url` in the browser. */
   startMcpSignIn(name: string): Promise<{ url: string }>;
   /** Mac → cloud: runs a shell command as the agent account of the VM, or of `threadId`'s sandbox. Input and output bytes are hex. */
@@ -502,7 +502,7 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     method: body === undefined ? "GET" : "POST", signal,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   });
-  const environment = async (path: "/environment" | "/environment/mac", body?: object, signal?: AbortSignal, revision?: string) => {
+  const environment = async (path: "/environment" | "/environment/mac" | "/mcp", body?: object, signal?: AbortSignal, revision?: string) => {
     if (revision === undefined) {
       const status = await transport.readJson(request("", undefined, signal)) as CloudroomStatus;
       revision = status.environmentRevision ?? undefined;
@@ -578,7 +578,7 @@ export function createCloudroomArea({ transport }: CreateSdkAreaArgs): Cloudroom
     setCloudSkills: (change) => transport.readJson(request("/skills", change)) as Promise<CloudSkills>,
     macClis: (signal) => transport.readJson(request("/clis", undefined, signal)) as Promise<{ clis: MacCli[] }>,
     macMcpServers: (signal) => transport.readJson(request("/mcp", undefined, signal)) as Promise<{ servers: MacMcpServer[] }>,
-    setCloudMcp: (change) => transport.readJson(request("/mcp", change)) as Promise<CloudEnvironment>,
+    setCloudMcp: (change, revision) => environment("/mcp", change, undefined, revision),
     startMcpSignIn: (name) => transport.readJson(request("/mcp/sign-in", { name })) as Promise<{ url: string }>,
     runOnVm: (input) => transport.readJson(transport.fetch(`${transport.baseUrl}/api/v1/cloudroom/vm/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) })) as Promise<{ code: number | null; stdout: string; stderr: string; truncated: boolean }>,
     logout: () => transport.readVoid(request("/logout", {})),

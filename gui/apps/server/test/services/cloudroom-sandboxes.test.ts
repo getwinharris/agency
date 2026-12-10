@@ -1440,7 +1440,8 @@ it("keeps environment calls bound to the verified account session", async () => 
     expect(revision).toMatch(/^[a-f0-9]{64}$/);
     await expect(sandboxes.environment({ action: "get" }, revision!)).resolves.toMatchObject({ variables: [] });
     await expect(sandboxes.environment({ action: "setup", setup: "# benign fixture" }, revision!)).resolves.toBeDefined();
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).resolves.toBeDefined();
+    expect(vendor).toHaveBeenCalledTimes(3);
 
     current = { ...first, token: "renewed-fixture-token" };
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
@@ -1453,8 +1454,10 @@ it("keeps environment calls bound to the verified account session", async () => 
     sandboxes.reset();
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
     current = null;
+    await expect(sandboxes.setMacMcp(["fixture"], true, revision!)).rejects.toMatchObject({ status: 409 });
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(3);
   } finally { vendor.mockRestore(); }
 });
 
@@ -1480,6 +1483,52 @@ it("does not accept a deferred environment response after the verified session e
     expect(current).not.toBe(revision);
     await expect(sandboxes.environment({ action: "get" }, current!)).resolves.toMatchObject({ setup: "# current" });
   } finally { vendor.mockRestore(); }
+});
+
+it("rejects an MCP refresh when the account changes while loading enabled servers", async () => {
+  const account = { website: "http://127.0.0.1:1", userId: "first", token: "fixture" };
+  let current = account;
+  const directory = new SandboxDirectory(async () => current);
+  const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    current = { ...account, userId: "second" };
+    return Response.json({ variables: [], setup: "", repos: [], mcp: ["fixture"] });
+  });
+  try {
+    await expect(directory.refreshMacMcp()).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(1);
+    vendor.mockResolvedValue(Response.json({ variables: [], setup: "", repos: [], mcp: [] }));
+    await directory.refreshMacMcp();
+    expect(vendor).toHaveBeenCalledTimes(2);
+  } finally { vendor.mockRestore(); }
+});
+
+it("serializes MCP refreshes and Settings writes", async () => {
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }));
+  const revision = (await directory.environmentRevision())!;
+  const state = { variables: [], setup: "", repos: [], mcp: [], repoSync: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async () => {
+    await waiting;
+    return state;
+  });
+  const first = directory.refreshMacMcp();
+  await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(1));
+  const later = Date.now() + 61_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+  try {
+    const disable = directory.setMacMcp(["fixture"], false, revision);
+    const second = directory.refreshMacMcp();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(environment).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all([first, disable, second]);
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: {}, remove: ["fixture"] }, revision],
+      [{ action: "get" }, revision],
+    ]);
+  } finally { release(); clock.mockRestore(); }
 });
 
 it("requires an account revision on the local environment settings API", async () => {
