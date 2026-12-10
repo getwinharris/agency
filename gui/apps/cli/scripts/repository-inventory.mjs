@@ -12,6 +12,7 @@ const verifier = "gui/apps/cli/scripts/repository-web-verification.mjs";
 const verifyCommand = './gui/apps/cli/bin/bapx-cli repo verify web --revision "$GITHUB_SHA" --origin http://127.0.0.1:8080';
 const compose = "deploy/compose.web.yml";
 const rustWeb = "core/src/web.rs";
+const dispatch = "deploy/actions-deploy.sh";
 const driver = "deploy/deploy-web.sh";
 const publisher = "deploy/publish-site.sh";
 const dockerfile = "deploy/web.Dockerfile";
@@ -263,7 +264,7 @@ function renderIndex(routers, guides, sources) {
     scope: "Tracked source and declared routes. Verify live behavior separately.",
     routes,
     docs: { registry: docsRegistry, guides },
-    release: { workflow, smoke_verifier: verifier, smoke_driver: driver, image: dockerfile },
+    release: { workflow, dispatch, smoke_verifier: verifier, smoke_driver: driver, image: dockerfile },
     workspace_config: workspaceConfig,
     sources,
   }, null, 2) + "\n";
@@ -302,7 +303,7 @@ flowchart TD
     webChecks["Build and smoke-test the exact web SHA · bapx-cli repo verify web"]
     registry["GHCR image by immutable digest"]
     artifact["agency-web-release · SHA, digest and Compose checksum"]
-    ssh["Actions deploy job · pinned SSH · deploy/deploy-web-ssh.sh"]
+    ssh["Actions deploy / deploy-retry · pinned SSH · deploy/actions-deploy.sh → deploy/deploy-web-ssh.sh"]
     rollout["Hostinger systemd rollout · deploy/deploy-web.sh"]
     receipt["Verified deployment receipt and previous healthy image"]
     browserQA["Independent browser QA on the deployed SHA · AGENTS.md"]
@@ -435,7 +436,9 @@ function outputs() {
   const guides = publishedGuides(ci, tracked);
   validateIngress(service);
   requireSource(workflow, ["branches: [main]", "needs: [app, core]", "needs: web",
-    "name: agency-web-release", "docker push", "StrictHostKeyChecking=yes"]);
+    "name: agency-web-release", "docker push", "run: bash deploy/actions-deploy.sh", "deploy-retry:"]);
+  requireSource(dispatch, ["StrictHostKeyChecking=yes", "UserKnownHostsFile=",
+    "deploy-web $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"]);
   requireSource(dockerfile, ["RUN corepack pnpm build:web", "/build/gui/apps/www/dist /srv/bapx-web",
     'ENTRYPOINT ["/usr/local/bin/bapx-core", "serve-web"]']);
   requireSource("core/src/main.rs", ["return cloudroom::web::serve().await;",
