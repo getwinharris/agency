@@ -2,6 +2,7 @@ import { brandLockup, brandStylesheet, faviconLinks } from "../brand.ts";
 import { adminWorkspace } from "../admin/pages.ts";
 
 const origin = "https://bapx.in";
+export const signupUrl = `${origin}/signup/`;
 export const signInUrl = `${origin}/sign-in/`;
 
 function accountPage(route: "sign-in" | "signup" | "account", title: string, content: string) {

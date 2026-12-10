@@ -4,7 +4,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
-- Link sign-in and signup in the shared account header and show Account and Help to signed-in members.
+- Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
 

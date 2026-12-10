@@ -79,6 +79,17 @@ await taskSpaces.useOrCreate("Admin staging operator");
 for (const origin of [apex, legacy, mediahub, app, docs]) await proveStage(origin);
 assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport);
 
+for (const site of [apex, docs, mediahub]) {
+  await open(site + "/");
+  const visibleSignup = () => [...document.querySelectorAll('header a[href="https://bapx.in/signup/"]')]
+    .some(link => link.getClientRects().length && getComputedStyle(link).visibility !== "hidden");
+  if (!await page.evaluate(visibleSignup)) await page.locator("header details summary").click();
+  assert.ok(await page.evaluate(visibleSignup));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("link", { name: "Create account", exact: true }).click();
+  await expectUrl(apex + "/signup/");
+}
+
 await open(app + "/");
 await expectUrl(apex + "/sign-in/");
 await page.getByRole("link", { name: "Create account", exact: true }).click();
