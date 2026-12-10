@@ -27,6 +27,23 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 10 December 2026, 14:23 UTC
+
+The [cloud pricing page](https://bapx.in/pricing/) now lists Smart at ₹500,
+Pro at ₹2,000 and Max at ₹5,000 per month. Each plan shows its website,
+team and shared storage limits. Pro's included mailbox allowance is pending.
+Additional workspace storage costs ₹100 per GB per month and each separate
+1 GB mailbox costs ₹100 per month. Paid checkout remains closed.
+
+All six first-party hosts served `2ef5cb480376248c9968da55fcb62269c3214840`.
+The first deployment attempt timed out connecting to the VPS over SSH.
+The second attempt deployed the same verified image,
+`sha256:fb6b801940810ed5ab632e7e60d50df1e778e4d516661de2757ef55bac04d407`.
+Browser checks covered the plan details, add-ons, and Download link.
+[Public web run, attempt 2](https://github.com/getwinharris/agency/actions/runs/48564041971/attempts/2) ·
+[Author verification](https://github.com/getwinharris/agency/pull/130#issuecomment-7589148278) ·
+[Independent desktop and phone verification](https://github.com/getwinharris/agency/pull/130#issuecomment-7589121571)
+
 ### 30 November 2026, 12:49 IST
 
 The checkout CLI and CI now use the same public web release check. The release
