@@ -551,7 +551,7 @@ async fn published_host_serves_its_own_artifacts_and_never_enters_first_party_ro
         (Method::HEAD, "/", "/account/"),
         (Method::GET, "/account/", "/account/"),
         (Method::GET, "/sign-in/", "/sign-in/"),
-        (Method::GET, "/signup/", "/signup/"),
+        (Method::HEAD, "/signup/", "/signup/"),
     ] {
         let response = request(method, APP, path).send().await.unwrap();
         assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
@@ -562,6 +562,38 @@ async fn published_host_serves_its_own_artifacts_and_never_enters_first_party_ro
         assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         assert!(response.headers().get(header::SET_COOKIE).is_none());
     }
+    let signup_bridge = request(Method::GET, APP, "/signup/?next=https://outside.invalid/")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(signup_bridge.status(), StatusCode::OK);
+    assert_eq!(signup_bridge.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        signup_bridge.headers()[header::REFERRER_POLICY],
+        "no-referrer"
+    );
+    assert_eq!(
+        signup_bridge.headers()[header::CONTENT_SECURITY_POLICY],
+        APP_SIGNUP_BRIDGE_CSP
+    );
+    let signup_bridge = signup_bridge.text().await.unwrap();
+    assert!(signup_bridge.contains("https://bapx.in/signup/"));
+    assert!(signup_bridge.contains("src=\"/signup-bridge.js\""));
+    assert!(!signup_bridge.contains("outside.invalid"));
+    let signup_script = request(Method::GET, APP, "/signup-bridge.js")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(signup_script.status(), StatusCode::OK);
+    assert_eq!(signup_script.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        signup_script.headers()[header::CONTENT_SECURITY_POLICY],
+        APP_SIGNUP_BRIDGE_CSP
+    );
+    assert_eq!(
+        signup_script.text().await.unwrap(),
+        APP_SIGNUP_BRIDGE_SCRIPT
+    );
     let app_health = request(Method::GET, APP, "/healthz").send().await.unwrap();
     assert_eq!(app_health.status(), StatusCode::OK);
     assert_eq!(

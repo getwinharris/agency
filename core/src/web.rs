@@ -33,6 +33,8 @@ const APEX: &str = "bapx.in";
 const APP: &str = "app.bapx.in";
 const APEX_ORIGIN: &str = "https://bapx.in";
 const MEDIAHUB_ORIGIN: &str = "https://mediahub.bapx.in";
+const APP_SIGNUP_BRIDGE_SCRIPT: &str = r##"const invite=location.hash.slice(1);const target="https://bapx.in/signup/";location.replace(target+(/^invite=[a-f0-9]{64}$/.test(invite)?"#"+invite:""));"##;
+const APP_SIGNUP_BRIDGE_CSP: &str = "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const INQUIRY_PATH: &str = "/api/mediahub/inquiries";
 pub(crate) const OPERATOR_ID: &str = "00000000-0000-4000-8000-000000000000";
 const MAX_INQUIRY_BYTES: usize = 16 * 1024;
@@ -319,6 +321,27 @@ async fn static_page(
     let account_page = matches!(page, "/sign-in" | "/signup" | "/account");
     let apex = name.as_deref() == Some(APEX);
     if name.as_deref() == Some(APP) {
+        if page == "/signup-bridge.js" {
+            if site.accounts.is_none() || !matches!(method, Method::GET | Method::HEAD) {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            let body = if method == Method::HEAD {
+                Body::empty()
+            } else {
+                Body::from(APP_SIGNUP_BRIDGE_SCRIPT)
+            };
+            let mut response = static_response(
+                body,
+                APP_SIGNUP_BRIDGE_SCRIPT.len() as u64,
+                "application/javascript; charset=utf-8",
+                "no-store",
+            );
+            response.headers_mut().insert(
+                header::CONTENT_SECURITY_POLICY,
+                APP_SIGNUP_BRIDGE_CSP.parse().expect("valid header"),
+            );
+            return response;
+        }
         let target = match page {
             "" => "/account",
             page if account_page => page,
@@ -326,6 +349,25 @@ async fn static_page(
         };
         if site.accounts.is_none() || !matches!(method, Method::GET | Method::HEAD) {
             return StatusCode::NOT_FOUND.into_response();
+        }
+        if page == "/signup" && method == Method::GET {
+            let html = format!(
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Continue to bapX signup</title></head><body><p>Continue to your bapX account.</p><a href=\"{APEX_ORIGIN}/signup/\">Continue to signup</a><script src=\"/signup-bridge.js\" defer></script></body></html>"
+            );
+            let mut response = static_response(
+                Body::from(html.clone()),
+                html.len() as u64,
+                "text/html; charset=utf-8",
+                "no-store",
+            );
+            let headers = response.headers_mut();
+            headers.insert(
+                header::CONTENT_SECURITY_POLICY,
+                APP_SIGNUP_BRIDGE_CSP.parse().expect("valid header"),
+            );
+            headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
+            headers.insert("x-robots-tag", "noindex, nofollow".parse().unwrap());
+            return response;
         }
         return (
             [
