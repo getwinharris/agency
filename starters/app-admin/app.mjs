@@ -78,6 +78,15 @@ function filtersOf(query) {
     status: query.get("status") ?? "", assignee: query.get("assignee") ?? "" };
 }
 
+function accountFiltersOf(query) {
+  const role = query.get("accountRole");
+  const verification = query.get("accountVerification");
+  return {
+    role: ["owner", "staff", "customer"].includes(role) ? role : "",
+    verification: ["verified", "unverified"].includes(verification) ? verification : "",
+  };
+}
+
 function filteredSubmissions(submissions, filters) {
   const needle = filters.q.toLowerCase();
   return submissions.filter(({ formId, formTitle, fields, lead }) =>
@@ -116,7 +125,10 @@ export async function createApp({ config, sendEmail = null, google = null, repor
   async function get(request, response, url) {
     const route = url.pathname;
     const query = url.searchParams;
-    if (route === "/healthz") return response.writeHead(204).end();
+    if (route === "/healthz") {
+      if (config.releaseRevision) response.setHeader("X-BapX-App-Revision", config.releaseRevision);
+      return response.writeHead(204).end();
+    }
     if (route === "/auth/email/verify") {
       const page = auth.emailPage(request, query.get("token"));
       if (!page) throw new RequestError(401, "Open the confirmation link in the browser where you requested it.");
@@ -154,7 +166,8 @@ export async function createApp({ config, sendEmail = null, google = null, repor
       if (!inventory.has(item.formId)) inventory.set(item.formId, { id: item.formId, title: item.formTitle, fields: [], archived: true });
     }
     return html(response, renderAdmin({ appName: config.appName, session, forms: [...inventory.values()], submissions,
-      users, metrics: session.role === "owner" ? activityOf(state) : [], filters, selected, message }));
+      users, metrics: session.role === "owner" ? activityOf(state) : [],
+      accountFilters: session.role === "owner" ? accountFiltersOf(query) : undefined, filters, selected, message }));
   }
 
   async function post(request, response, url) {

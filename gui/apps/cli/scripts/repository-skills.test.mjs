@@ -84,3 +84,17 @@ test("repository skills are selected explicitly and stay inside the checkout", (
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("the bundled enterprise workflow skill is discoverable via the existing catalog", () => {
+  const name = "bapx-enterprise-workflow";
+  const path = `skills/${name}/SKILL.md`;
+  const manifest = JSON.parse(readFileSync(join(root, "skills/manifest.json"), "utf8"));
+  assert.equal(manifest.skills.filter((id) => id === name).length, 1);
+  const list = execFileSync(join(root, launcher), ["repo", "skills", "list", "--json"], { encoding: "utf8" });
+  assert.deepEqual(JSON.parse(list).filter((skill) => skill.name === name), [{ name, path }]);
+  const markdown = execFileSync(join(root, launcher), ["repo", "skills", "read", name], { encoding: "utf8" });
+  assert.equal(markdown, readFileSync(join(root, path), "utf8"));
+  assert.match(markdown, /^---\nname: bapx-enterprise-workflow\ndescription: .+\n---\n/);
+  assert.match(markdown, /bapx-cli project inventory check/);
+  assert.match(markdown, /room-cli project inventory index/);
+});

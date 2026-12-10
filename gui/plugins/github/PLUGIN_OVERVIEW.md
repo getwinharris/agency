@@ -3,6 +3,7 @@ See the open issues and pull requests of your repositories inside Cloudroom. Han
 ## What you get
 
 - A GitHub panel with Issues and Pull requests tabs across every tracked repository. It has a repository filter and a New issue form.
+- **Report bug or feature** prepares a sanitized bapX product report for the public Agency repository. It searches open and closed issues first, shows the draft and related issues, and leaves submission to you on GitHub. It is separate from the legacy upstream feedback command.
 - Issue details: body, comments, a comment box, and editing of status, assignee, and labels.
 - Send agent on an issue, or Review with agent on a pull request. Cloudroom starts a thread in the repository's project and links it from the item.
 - Items by people outside the repository open first, with a warning. Members, owners, collaborators, and you can start them from the list.

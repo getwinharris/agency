@@ -30,6 +30,151 @@ function readInvitation() {
   return invitations.length === 1 && /^[a-f0-9]{64}$/.test(invitations[0]) ? invitations[0] : null;
 }
 
+async function showOpenSignup() {
+  const availability = await request("signup/availability").catch(() => null);
+  if (availability?.emailCodeSignup !== true) return false;
+
+  const start = byId("open-signup-request");
+  const finish = byId("open-signup-finish");
+  const email = byId("signup-email");
+  const code = byId("signup-code");
+  const password = byId("signup-password");
+  const confirm = byId("signup-confirm");
+  const change = byId("signup-change-email");
+  const resend = byId("signup-resend-code");
+  const startButton = start.querySelector('button[type="submit"]');
+  const finishButton = finish.querySelector('button[type="submit"]');
+  const retryDelay = 60_000;
+  let pending;
+  let working = false;
+  let retryTimer;
+
+  function syncResend() {
+    clearTimeout(retryTimer);
+    const delay = pending ? pending.retryAt - performance.now() : 0;
+    resend.disabled = working || !pending || delay > 0;
+    if (delay > 0) retryTimer = setTimeout(syncResend, Math.ceil(delay));
+  }
+
+  async function receiptFor(destination) {
+    const receipt = await request("signup/code/request", { email: destination });
+    if (!/^[a-f0-9]{32}$/.test(receipt?.flow ?? "")) throw new Error();
+    return { email: destination, flow: receipt.flow, retryAt: performance.now() + retryDelay };
+  }
+
+  function showCode() {
+    start.hidden = true;
+    finish.hidden = false;
+    finishButton.disabled = false;
+    syncResend();
+    message("If this email can be used to sign up, check your inbox for a six-digit verification code.");
+    code.focus();
+  }
+
+  start.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (startButton.disabled) return;
+    const destination = email.value.trim();
+    if (pending?.email.toLowerCase() === destination.toLowerCase()) {
+      showCode();
+      return;
+    }
+    startButton.disabled = true;
+    message("");
+    try {
+      pending = await receiptFor(destination);
+      finish.reset();
+      showCode();
+    } catch {
+      message("Could not start signup. Try again shortly.", true);
+      email.focus();
+    } finally {
+      startButton.disabled = false;
+    }
+  });
+
+  resend.addEventListener("click", async () => {
+    if (resend.disabled || working || !pending) return;
+    working = true;
+    change.disabled = true;
+    finishButton.disabled = true;
+    pending.retryAt = performance.now() + retryDelay;
+    syncResend();
+    try {
+      // A neutral reply does not say a new message was sent. Keeping a stable
+      // flow lets a code from the earlier successful delivery still work.
+      const next = await receiptFor(pending.email);
+      if (next.flow !== pending.flow) code.value = "";
+      pending = next;
+      message("If you already have a code, use it. If this email can receive a new code, check your inbox.");
+    } catch {
+      message("Could not request a code again. You can still try a code you already received.", true);
+    } finally {
+      working = false;
+      change.disabled = false;
+      finishButton.disabled = false;
+      syncResend();
+      code.focus();
+    }
+  });
+
+  change.addEventListener("click", () => {
+    finish.reset();
+    finish.hidden = true;
+    start.hidden = false;
+    message("");
+    email.focus();
+  });
+
+  finish.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (finishButton.disabled || working || !pending) return;
+    if (!/^[0-9]{6}$/.test(code.value)) {
+      message("Enter the six-digit verification code.", true);
+      code.focus();
+      return;
+    }
+    if (password.value !== confirm.value) {
+      message("The passwords do not match.", true);
+      confirm.focus();
+      return;
+    }
+    const length = Array.from(password.value).length;
+    if (length < 15 || length > 128) {
+      message("Use a password with 15 to 128 characters.", true);
+      password.focus();
+      return;
+    }
+    working = true;
+    finishButton.disabled = true;
+    change.disabled = true;
+    syncResend();
+    message("");
+    try {
+      const account = await request("signup/code/finish", {
+        email: pending.email, flow: pending.flow, code: code.value, password: password.value,
+      });
+      if (account?.role !== "member") throw new Error();
+      finish.reset();
+      start.reset();
+      pending = undefined;
+      syncResend();
+      location.replace("/sign-in/");
+    } catch (error) {
+      working = false;
+      syncResend();
+      message(error.status === 400 ? "This code is invalid or expired. Request a code again when the button is available." : "Could not finish signup. Try again shortly.", true);
+      code.focus();
+      finishButton.disabled = false;
+      change.disabled = false;
+    }
+  });
+
+  start.hidden = false;
+  startButton.disabled = false;
+  return true;
+}
+
 async function showForm() {
   const form = byId("account-form");
   const submit = form.querySelector("button");
@@ -43,6 +188,7 @@ async function showForm() {
   const invite = signup ? readInvitation() : null;
 
   if (signup && !invite) {
+    if (await showOpenSignup()) return;
     message("Open the invitation link you received to create your bapX account.", true);
     return;
   }

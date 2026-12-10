@@ -79,6 +79,9 @@ blocker and the safe fallback used.
   a Node.js runtime for bapX. Identify existing Node-based build and test
   tooling explicitly and track its removal separately; do not claim it is
   gone or break the current build by removing it without a tested replacement.
+- Keep bapX-owned Node.js runtime samples in isolated local tests or PR CI.
+  Public first-party demos run on Rust Core. Keep fixture images, credentials,
+  named volumes, and routes out of the production release.
 - Customers may build and test Node.js bundles for their own apps and deploy
   them independently. A supported deployment-only capability may publish
   those apps separately; that does not make Node.js part of the bapX runtime.
@@ -117,6 +120,8 @@ not the final deliverable. Fix recoverable blockers and keep independent
 work moving when an external dependency requires owner action. If a gate cannot be
 cleared, leave a concise handoff with the exact blocker, evidence, and next
 safe action; report non-deploying changes according to their actual scope.
+
+Use the same checkout verification commands as CI for public web changes.
 
 **Use GitHub issues as the work queue.** At the start of an engineering run,
 review open issues and active PRs. Pick a ready issue, reuse any existing PR,
@@ -162,8 +167,16 @@ superseded releases.
    Follow the existing version policy and record the version or tag where it
    applies. Record why if no docs, changelog, or version update is warranted;
    do not invent a version bump or mark pending work as shipped.
-3. **Verify before merge.** Run builds and focused regression tests on the
-   actual change. Every engineering loop must include actual browser
+3. **Verify before opening a PR and before merging.** Fetch the current intended
+   base and confirm the integration candidate merges without conflicts. Run
+   the changed component's formatter, compilation/type checks, and focused
+   regressions on that candidate before opening the PR. A draft is not a
+   substitute for those checks. If the required toolchain cannot run, preserve
+   the patch and state the blocker instead of opening an unchecked PR.
+   Before merging, fetch the intended base again and repeat the same checks
+   on the exact refreshed integration candidate, even if the PR head did not
+   change. A change to either the base or the PR head invalidates checks on
+   the earlier candidate. Every engineering loop must include actual browser
    verification. Use Ego on relevant viewports for affected UI flows; for
    backend-only changes, run a relevant browser smoke test. Use an authorized
    browser environment. If the VPS cannot run it, serialize or retry within its
@@ -183,7 +196,9 @@ superseded releases.
    even when GitHub allows a merge without enforcing its gates.
 4. **Merge, deploy, and verify.** Merge only when required reviews, checks,
    and approvals pass. Follow the existing automatic main deployment for web
-   changes. After the exact merge SHA is live, a verifier separate from the
+   changes. Run `./gui/apps/cli/bin/bapx-cli repo verify web --revision SHA --live`
+   from the release checkout, and personally exercise the affected behavior.
+   After the exact merge SHA is live, a verifier separate from the
    implementer must exercise the affected flow on the public URL in a browser.
    Record the verifier, UTC timestamp or time zone, PR head, merge and served
    SHA, workflow run and attempt, URL, viewport, and concrete results on the

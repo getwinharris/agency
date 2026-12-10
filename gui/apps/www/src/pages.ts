@@ -232,43 +232,43 @@ export function publicPages() {
 <main id="main" class="shell download-page">
   <header class="download-intro">
     <h1>bapX pricing</h1>
-    <p>Use your own CLI agents and API credentials. Paid bapX plans are priced by storage, not agent hours.</p>
+    <p>Use your own CLI agents and API credentials on your computer. Planned paid bapX Cloud plans are priced by storage, not agent hours.</p>
   </header>
-  <div class="pricing-plans">
-  <fieldset class="pricing-cycle" aria-describedby="pricing-cycle-note">
-    <legend>Billing period</legend>
-    <label><input type="radio" name="pricing-cycle" value="monthly" checked> Monthly</label>
-    <label><input type="radio" name="pricing-cycle" value="yearly" id="pricing-yearly"> Yearly <span>Save 10%</span></label>
-  </fieldset>
-  <p class="pricing-cycle-note" id="pricing-cycle-note">Annual billing is available on the 20 GB and 50 GB plans.</p>
   <section class="download-grid" aria-label="bapX plans">
     <article class="download-card">
       <h2>Free</h2>
       <p><strong>₹0</strong> · Solo, local only</p>
-      <p>Run your own CLIs and use your own APIs on your device. No team workspace, bapX cloud services, or web hosting.</p>
+      <p>Run your own CLIs and use your own APIs on your device. No team workspace or bapX cloud storage.</p>
+      <p>No hosted mailboxes, websites, or cloud agents. Free also excludes cloud automations and the Android app.</p>
     </article>
     <article class="download-card">
-      <h2>Basic</h2>
-      <p><strong>₹500/month</strong> · 5 GB</p>
-      <p>The minimum paid plan for bapX cloud storage, agent sessions, automations, deployment, web hosting, and teams. No free cloud tier or trial.</p>
+      <h2>Smart</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
+      <p><strong>₹500/month</strong></p>
+      <p>1 website · 3 people</p><p>5 GB shared workspace</p><p>1 mailbox with 1 GB</p>
     </article>
     <article class="download-card">
-      <h2>20 GB</h2>
-      <div class="pricing-monthly"><p><strong>₹2,000/month</strong></p><p>₹21,600/year · Save 10% with annual billing</p></div>
-      <div class="pricing-yearly"><p><strong>₹21,600/year</strong></p><p>Billed yearly · Save 10% with annual billing</p></div>
+      <h2>Pro</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
+      <p><strong>₹2,000/month</strong></p>
+      <p>10 websites · 5 people</p><p>25 GB shared workspace, including 5 GB bonus</p><p>Included mailbox allowance pending</p>
     </article>
     <article class="download-card">
-      <h2>50 GB</h2>
-      <div class="pricing-monthly"><p><strong>₹4,000/month</strong></p><p>₹43,200/year · Save 10% with annual billing</p></div>
-      <div class="pricing-yearly"><p><strong>₹43,200/year</strong></p><p>Billed yearly · Save 10% with annual billing</p></div>
+      <h2>Max</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
+      <p><strong>₹5,000/month</strong></p>
+      <p>25 websites · 10 people</p><p>62.5 GB shared workspace, including a 25% bonus</p><p>5 mailboxes with 1 GB each</p>
     </article>
   </section>
-  </div>
-  <section class="download-next download-card pricing-enterprise" aria-labelledby="custom-enterprise-heading">
-    <div><h2 id="custom-enterprise-heading">Custom Enterprise</h2><p>Use your own server or discuss a dedicated VM provided by bapX. We’ll scope the setup and price with you.</p></div>
+  <section class="download-next download-card">
+    <div><h2>Cloud add-ons</h2><p>Additional shared workspace storage costs ₹100/month per GB. Each additional mailbox costs ₹100/month and has its own login and separate 1 GB of mail storage.</p>
+    <p>Paid checkout is not open yet. No free cloud tier or trial.</p></div>
+  </section>
+  <section class="download-next download-card">
+    <div><h2>Custom Enterprise</h2><p>Discuss a dedicated VM or deployment on your own server.</p></div>
     <div class="download-next-links"><a href="mailto:${contact}?subject=bapX%20Enterprise%20inquiry">Contact sales</a></div>
   </section>
-  <p>Third-party model providers may charge separately. Plan availability is confirmed in your bapX account.</p>
+  <p>Third-party model providers may charge separately. <a href="https://docs.bapx.in/release-notes/#pending">Check release and signup status</a>.</p>
   <div class="download-next-links"><a href="/download/">Download bapX Agents</a><a href="/account/">Open your account</a></div>
 </main>`,
     }),

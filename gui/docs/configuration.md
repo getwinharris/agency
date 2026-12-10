@@ -48,9 +48,13 @@ configured local editor when that action is available. Markdown uses the
 existing rendered preview and source view; images referenced inside the project
 can render without publishing the file.
 
-This Library shows files in the selected project's local folder. It does not
-index cloud sessions or classify files by which agent made them. It does not
-publish files to the web or enable hosted Library access.
+Choose **Session files** and select a session to preview or download files
+stored for that session on this computer. Search the selected session by
+filename or path. The selector shows sessions for the chosen project only.
+HTML files in Session files open as source; download the original to use it
+elsewhere. If a session changes storage location, refresh its file list. A file's presence records where it was stored, not who
+created it. Library does not index cloud sessions, publish files to the web, or
+enable hosted Library access.
 
 ## Repository worktree hooks
 
@@ -652,6 +656,24 @@ that add desktop UI, background jobs, or server routes through `bb plugin instal
 For callable MCP tools, register the tool server separately through the native
 client's MCP commands. Codex, OpenCode, and Hermes each provide `mcp add` and
 `mcp list` for managing their own server connections.
+
+#### bapX enterprise workflow skill
+
+Use the [bapX enterprise workflow skill](../../skills/bapx-enterprise-workflow/SKILL.md)
+to prepare a scoped team handoff from an approved Git project. It reuses the
+existing skill catalog; no new plugin, tool server, or account permission is
+needed. It describes local project maps and indexes, authorized GitHub
+context, Browser Use, and Automations. A paired private Core is an
+authorized pilot, not evidence of public Cloud availability.
+
+On an Agency source checkout, run `./gui/apps/cli/bin/bapx-cli repo skills list`
+and `./gui/apps/cli/bin/bapx-cli repo skills read bapx-enterprise-workflow`.
+For native discovery, use a reviewed Agency checkout and copy that one
+`SKILL.md` into `.agents/skills/bapx-enterprise-workflow/` in the intended Git
+project. Preserve existing files and do not copy through symlinks. Verify that
+name in the Codex skills picker or `opencode debug skill`; an authorized
+Hermes profile can verify it via its local skills list as described above.
+This is not a public installer, a provider connection, or a permissions change.
 
 #### Ego browser in Agency
 

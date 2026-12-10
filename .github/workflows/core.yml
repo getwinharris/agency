@@ -36,6 +36,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked --all-targets
           cargo build --locked
+          cargo clippy --locked --features signup-smtp-staging --example signup-smtp-staging -- -D warnings
       - name: Disposable business sandbox checks
         run: |
           docker pull node:24-alpine
@@ -46,6 +47,8 @@ jobs:
           sudo useradd --system --user-group --no-create-home cr-service-test
           sudo useradd --system --user-group --no-create-home cr-disk-test
           sudo python3 tests/storage_e2e.py --disposable --mixed
+      - name: Disposable protected managed-device reconnect
+        run: sudo python3 tests/storage_e2e.py --disposable --managed-device
       - name: Client and fixture checks
         run: |
           python3 tests/preview_client.py

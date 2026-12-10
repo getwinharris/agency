@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-QTnfLwEv.js";import{t}from"./jsx-runtime-D53Pd0I-.js";import{h as n}from"./portal-scope--qdEC64n.js";var r=e(t(),1);function i({children:e,className:t,...i}){return(0,r.jsx)(`span`,{...i,dir:`rtl`,className:n(`block w-min max-w-full truncate`,t),children:`‎${e}`})}export{i as t};

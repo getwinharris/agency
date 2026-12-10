@@ -131,7 +131,7 @@
       else roomNetwork.pauseAnimations?.();
     }
     for (const button of [...controls.querySelectorAll("button"), ...sources]) {
-      button.setAttribute("aria-pressed", String(button === choice));
+      button.setAttribute("aria-pressed", String((button.dataset.routeChoice ?? button.dataset.sourceChoice) === route));
     }
     for (const panel of section.querySelectorAll("[data-price-route]")) {
       panel.hidden = panel.dataset.priceRoute !== route;

@@ -104,6 +104,8 @@ This index lists every command path that the core CLI registers. Read the task-s
 ## project
 
 - `bapx-cli project`
+- `bapx-cli project inventory generate|check|map|index`
+- `bapx-cli project doctor --json`
 - `bapx-cli project source`
 - `bapx-cli project source add`
 - `bapx-cli project source update`
@@ -123,6 +125,14 @@ This index lists every command path that the core CLI registers. Read the task-s
 - `bapx-cli project show`
 - `bapx-cli project update`
 - `bapx-cli project delete`
+
+Run `project inventory` from a local Git checkout with either CLI name.
+`generate` writes `.agents/map.mmd` and `.agents/index.json`; `check` verifies
+them without rewriting, and `map`/`index` print the individual reports.
+It lists approved tracked paths only and does not open source contents or
+contact the app. It is separate from the Agency repository inventory.
+`project doctor --json` reports the same inventory's status without writing,
+accepts either CLI name, and refuses explicitly selected managed scopes.
 
 `bapx-cli project show <id>` accepts `proj_personal` to inspect Personal.
 

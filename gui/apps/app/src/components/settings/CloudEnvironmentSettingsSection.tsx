@@ -10,7 +10,7 @@ import { Input } from "@cloudroom/shared-ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@cloudroom/shared-ui/popover";
 import { Switch } from "@cloudroom/shared-ui/switch";
 import { Textarea } from "@cloudroom/shared-ui/textarea";
-import { useCloudroomAccount, useSetCopyLogins } from "@/hooks/queries/cloudroom-queries";
+import { useCloudroomAccount, useCloudroomConnection, useSetCopyLogins } from "@/hooks/queries/cloudroom-queries";
 import { sdk } from "@/lib/sdk";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
@@ -25,7 +25,6 @@ const ENVIRONMENT_KEY = ["cloudroom-environment"];
 const SKILLS_KEY = ["cloudroom-cloud-skills"];
 const CLIS_KEY = ["cloudroom-mac-clis"];
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const PREINSTALLED = "Node.js · Git · GitHub CLI · Claude Code · Codex · Pi · Cursor";
 // Dimmer than the default placeholder, so the example never reads as saved text.
 const DIM_PLACEHOLDER = "placeholder:text-subtle-foreground/60";
 const SCRIPT_PLACEHOLDER = "# Runs once in each new cloud sandbox, as the agent. sudo works.\nsudo npm install -g vercel";
@@ -33,24 +32,78 @@ const SCRIPT_PLACEHOLDER = "# Runs once in each new cloud sandbox, as the agent.
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : error ? String(error) : null);
 
 export function CloudEnvironmentSettingsSection() {
-  const queryClient = useQueryClient();
-  const environment = useQuery({
-    queryKey: ENVIRONMENT_KEY,
-    queryFn: ({ signal }) => sdk.cloudroom.environment(signal),
-    refetchInterval: 15_000,
-    retry: false,
-  });
-  const saved = (data: CloudEnvironment) => queryClient.setQueryData(ENVIRONMENT_KEY, data);
-  const update = useMutation({ mutationFn: (change: CloudEnvironmentChange) => sdk.cloudroom.updateEnvironment(change), onSuccess: saved });
-  const data = environment.data;
+  const connection = useCloudroomConnection(true, { freshOnMount: true });
+  // Do not allow a cached account to start upstream queries before this screen
+  // receives a fresh status sample with the matching account session marker.
+  const verified = connection.isSuccess && connection.isFetchedAfterMount
+    ? connection.data
+    : undefined;
+  const connectionReady = verified?.ready === true && verified.error === null;
+  let privateStatus = "Checking Private Core readiness…";
+  if (connection.isError) privateStatus = "Could not verify the connection.";
+  else if (verified) {
+    privateStatus = verified.selfHosted === true
+      ? connectionReady ? "Ready" : "Unavailable"
+      : "Not connected";
+  }
+  const accountId = connectionReady && verified.selfHosted !== true && verified.signedOut !== true
+    ? verified.account?.id
+    : undefined;
 
   return (
     <div className="space-y-5">
+      <h2 className="text-base font-semibold text-foreground">Cloud environment</h2>
+      <Card
+        icon="Cloud"
+        title="bapX Agent Cloud"
+        description="Managed cloud execution and hosting are not available yet."
+        action={<span className="shrink-0 rounded-full border border-border px-2.5 py-1 text-xs text-subtle-foreground">Coming soon</span>}
+      />
+      <Card
+        icon="Server"
+        title="Private Core"
+        description="Your own Core connection. This does not activate bapX Agent Cloud."
+      >
+        <p
+          role={connection.isError ? "alert" : "status"}
+          className="border-t border-border px-4 py-3 text-xs text-subtle-foreground"
+        >
+          {privateStatus}
+        </p>
+      </Card>
+      {accountId && verified?.environmentRevision ? <CloudroomAccountEnvironment
+        key={verified.environmentRevision} accountId={accountId} revision={verified.environmentRevision}
+      /> : (
+        <Card
+          icon="Cloud"
+          title="Cloudroom account"
+          description="Separate upstream service. Its settings are available only with a verified Cloudroom account connection."
+        />
+      )}
+    </div>
+  );
+}
+
+function CloudroomAccountEnvironment({ accountId, revision }: { accountId: string; revision: string }) {
+  const queryClient = useQueryClient();
+  const environmentKey = [...ENVIRONMENT_KEY, accountId, revision];
+  const environment = useQuery({
+    queryKey: environmentKey,
+    queryFn: ({ signal }) => sdk.cloudroom.environment(signal, revision),
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const saved = (data: CloudEnvironment) => queryClient.setQueryData(environmentKey, data);
+  const update = useMutation({ mutationFn: (change: CloudEnvironmentChange) => sdk.cloudroom.updateEnvironment(change, revision), onSuccess: saved });
+  const data = environment.data;
+
+  return (
+    <section aria-labelledby="cloudroom-account-environment" className="space-y-5 border-t border-border pt-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-foreground">Cloud environment</h2>
+          <h3 id="cloudroom-account-environment" className="text-base font-semibold text-foreground">Cloudroom account environment</h3>
           <p className="mt-1 max-w-xl text-xs leading-relaxed text-subtle-foreground">
-            Every new cloud thread starts with these skills, MCP servers, API keys, GitHub repos, and this setup. Change them here or on your cloudroom.dev dashboard. Both stay in sync.
+            Cloudroom manages these settings through cloudroom.dev. They do not configure bapX Agent Cloud or Private Core.
           </p>
         </div>
         {data && !environment.isError && (
@@ -60,19 +113,19 @@ export function CloudEnvironmentSettingsSection() {
           </span>
         )}
       </header>
-      {!data ? (
+      {!data || environment.isError ? (
         <div role={environment.isError ? "alert" : "status"} className="rounded-lg bg-surface-recessed px-4 py-6 text-center text-xs text-subtle-foreground">
-          {environment.isError ? errorText(environment.error) : "Loading your cloud environment…"}
+          {environment.isError ? errorText(environment.error) : "Loading your Cloudroom account environment…"}
         </div>
       ) : (
         <>
-          <CopyLoginsCard />
-          <GithubCard synced={data.repoSync.filter((row) => row.on).length} />
-          <GitlabCard />
-          <SkillsCard />
-          <McpCard inCloud={data.mcp} onSaved={saved} />
-          <VariablesCard environment={data} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
-          <ReposCard repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
+          <CopyLoginsCard accountId={accountId} />
+          <GithubCard accountId={accountId} synced={data.repoSync.filter((row) => row.on).length} />
+          <GitlabCard accountId={accountId} />
+          <SkillsCard accountId={accountId} />
+          <McpCard accountId={accountId} inCloud={data.mcp} onSaved={saved} />
+          <VariablesCard environment={data} revision={revision} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
+          <ReposCard accountId={accountId} revision={revision} repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
           <SetupScriptCard setup={data.setup} keys={data.variables.map((variable) => variable.name)} onSave={(setup) => update.mutateAsync({ action: "setup", setup })} />
         </>
       )}
@@ -81,12 +134,12 @@ export function CloudEnvironmentSettingsSection() {
           {errorText(update.error)}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
-function GitlabCard() {
-  const { state, change, busy, error, open } = useGitlabConnection();
+function GitlabCard({ accountId }: { accountId: string }) {
+  const { state, change, busy, error, open } = useGitlabConnection(true, accountId);
   if (!state?.available && !state?.login) return null;
   return (
     <Card
@@ -160,16 +213,17 @@ export function Card({ icon, title, description, action, children }: { icon: Rea
   );
 }
 
-function CopyLoginsCard() {
+function CopyLoginsCard({ accountId }: { accountId: string }) {
   const account = useCloudroomAccount();
   const setCopyLogins = useSetCopyLogins();
-  const enabled = setCopyLogins.isPending ? setCopyLogins.variables : account.data?.copyLogins === true;
+  const matchesAccount = account.isSuccess && account.data.account?.id === accountId;
+  const enabled = matchesAccount && (setCopyLogins.isPending ? setCopyLogins.variables : account.data.copyLogins === true);
   return (
     <Card
       icon="Key"
       title="Auth my agents in the cloud automatically"
       description="Cloud threads will use this computer's agent logins"
-      action={<Switch aria-label="Auth my agents in the cloud automatically" checked={enabled} disabled={!account.data || setCopyLogins.isPending} onCheckedChange={(on) => setCopyLogins.mutate(on)} />}
+      action={<Switch aria-label="Auth my agents in the cloud automatically" checked={enabled} disabled={!matchesAccount || setCopyLogins.isPending} onCheckedChange={(on) => setCopyLogins.mutate(on)} />}
     >
       {setCopyLogins.error && <p role="alert" className="border-t border-border px-4 py-3 text-xs text-destructive-text">{errorText(setCopyLogins.error)}</p>}
     </Card>
@@ -178,12 +232,12 @@ function CopyLoginsCard() {
 
 /** The GitHub account cloud agents clone and push as. Separate from how the user signs in to Cloudroom. `synced` counts
  *  RepoSync's repos that are on: they keep syncing with the plugin off, so this card always says so. */
-function GithubCard({ synced }: { synced: number }) {
+function GithubCard({ accountId, synced }: { accountId: string; synced: number }) {
   const queryClient = useQueryClient();
   const here = useThisComputer();
   const requestId = useRef<string | null>(null);
   const status = useQuery({
-    queryKey: ["cloudroom-github-auth"],
+    queryKey: ["cloudroom-github-auth", accountId],
     queryFn: ({ signal }) => sdk.cloudroom.githubAuth(signal),
     retry: false,
     refetchInterval: (query) => (query.state.data?.state === "waiting" ? 1500 : false),
@@ -191,14 +245,14 @@ function GithubCard({ synced }: { synced: number }) {
   const state = status.data?.state;
   const connected = state === "connected";
   const localGithub = !connected ? status.data?.local_github ?? null : null;
-  const account = useQuery({ queryKey: ["cloudroom-github-account"], queryFn: ({ signal }) => sdk.cloudroom.githubAccount(signal), enabled: connected, retry: false });
+  const account = useQuery({ queryKey: ["cloudroom-github-account", accountId], queryFn: ({ signal }) => sdk.cloudroom.githubAccount(signal), enabled: connected, retry: false });
   // A switch or reconnect may land on another account, or on other repos.
   useEffect(() => {
     if (!connected) return;
-    void queryClient.invalidateQueries({ queryKey: ["cloudroom-github-account"] });
-    void queryClient.invalidateQueries({ queryKey: ["cloudroom-github-repos"] });
-  }, [connected, queryClient]);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["cloudroom-github-auth"] });
+    void queryClient.invalidateQueries({ queryKey: ["cloudroom-github-account", accountId] });
+    void queryClient.invalidateQueries({ queryKey: ["cloudroom-github-repos", accountId] });
+  }, [accountId, connected, queryClient]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["cloudroom-github-auth", accountId] });
   // Always connects through the Cloudroom Agents GitHub App (#2084), where users pick all or specific repos.
   const connect = useMutation({
     mutationFn: async () => {
@@ -311,11 +365,13 @@ function RepoSyncLine({ synced }: { synced: number }) {
 
 function VariablesCard({
   environment,
+  revision,
   busy,
   onChange,
   onImported,
 }: {
   environment: CloudEnvironment;
+  revision: string;
   busy: boolean;
   onChange: (change: CloudEnvironmentChange) => Promise<unknown>;
   onImported: (data: CloudEnvironment) => void;
@@ -326,7 +382,7 @@ function VariablesCard({
   const [value, setValue] = useState("");
   // Scans this Mac's shell on open, so keys the cloud lacks show up without a click.
   const mac = useQuery({ queryKey: ["cloudroom-mac-variables"], queryFn: ({ signal }) => sdk.cloudroom.macVariables(signal), retry: false });
-  const importKeys = useMutation({ mutationFn: (names: string[]) => sdk.cloudroom.importMacVariables(names), onSuccess: onImported });
+  const importKeys = useMutation({ mutationFn: (names: string[]) => sdk.cloudroom.importMacVariables(names, revision), onSuccess: onImported });
   const saved = new Set(environment.variables.map((variable) => variable.name));
   const missing = (mac.data?.names ?? []).filter((macName) => !saved.has(macName));
   const locked = busy || importKeys.isPending;
@@ -452,15 +508,16 @@ function VariablesCard({
   );
 }
 
-function SkillsCard() {
+function SkillsCard({ accountId }: { accountId: string }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const here = useThisComputer();
   // Refreshes, so skills added on this Mac and background upload problems show up.
-  const skills = useQuery({ queryKey: SKILLS_KEY, queryFn: ({ signal }) => sdk.cloudroom.cloudSkills(signal), refetchInterval: 15_000, retry: false });
+  const skillsKey = [...SKILLS_KEY, accountId];
+  const skills = useQuery({ queryKey: skillsKey, queryFn: ({ signal }) => sdk.cloudroom.cloudSkills(signal), refetchInterval: 15_000, retry: false });
   const change = useMutation({
     mutationFn: (change: CloudSkillsChange) => sdk.cloudroom.setCloudSkills(change),
-    onSuccess: (data) => queryClient.setQueryData(SKILLS_KEY, data),
+    onSuccess: (data) => queryClient.setQueryData(skillsKey, data),
   });
   const data = skills.data;
   const all = data?.skills ?? [];
@@ -565,10 +622,11 @@ function SkillsCard() {
 }
 
 /** MCP servers from this Mac's Claude Code and Codex. The Cloud environment says which ones are in the cloud. */
-function McpCard({ inCloud, onSaved }: { inCloud: string[]; onSaved: (data: CloudEnvironment) => void }) {
+function McpCard({ accountId, inCloud, onSaved }: { accountId: string; inCloud: string[]; onSaved: (data: CloudEnvironment) => void }) {
   const here = useThisComputer();
-  const mac = useQuery({ queryKey: MAC_MCP_KEY, queryFn: ({ signal }) => sdk.cloudroom.macMcpServers(signal), refetchInterval: 15_000, retry: false });
-  const signIn = useMcpSignIn();
+  const key = [...MAC_MCP_KEY, accountId];
+  const mac = useQuery({ queryKey: key, queryFn: ({ signal }) => sdk.cloudroom.macMcpServers(signal), refetchInterval: 15_000, retry: false });
+  const signIn = useMcpSignIn(key);
   const change = useMutation({ mutationFn: (change: { names: string[]; cloud: boolean }) => sdk.cloudroom.setCloudMcp(change), onSuccess: onSaved });
   const found = mac.data?.servers ?? [];
   // A server removed from this Mac, or now Mac only, stays a button while it is in the cloud, so it can be removed there too.
@@ -672,13 +730,13 @@ const RECENT_REPOS = 8;
 /** `owner/name` from a GitHub link, or the text as typed. */
 const repoFromText = (text: string) => text.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").split(/[/?#]/).slice(0, 2).join("/").replace(/\.git$/i, "");
 
-function ReposCard({ repos, busy, onChange }: { repos: string[]; busy: boolean; onChange: (change: CloudEnvironmentChange) => Promise<unknown> }) {
+function ReposCard({ accountId, revision, repos, busy, onChange }: { accountId: string; revision: string; repos: string[]; busy: boolean; onChange: (change: CloudEnvironmentChange) => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   // The account's GitHub repos, most recently pushed first.
   const github = useQuery({
-    queryKey: ["cloudroom-github-repos"],
-    queryFn: () => sdk.cloudroom.updateEnvironment({ action: "githubRepos" }),
+    queryKey: ["cloudroom-github-repos", accountId, revision],
+    queryFn: () => sdk.cloudroom.updateEnvironment({ action: "githubRepos" }, revision),
     staleTime: 5 * 60_000,
     retry: false,
   });
@@ -837,10 +895,7 @@ function SetupScriptCard({ setup, keys, onSave }: { setup: string; keys: string[
           </span>
         </p>
       ))}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-recessed/40 px-4 py-3">
-        <p className="min-w-0 text-xs text-subtle-foreground">
-          Already installed: <span className="text-foreground/80">{PREINSTALLED}</span>
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface-recessed/40 px-4 py-3">
         <div className="flex gap-2">
           {dirty && (
             <Button size="sm" variant="ghost" disabled={saving} onClick={() => setDraft(null)}>

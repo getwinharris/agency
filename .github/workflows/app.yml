@@ -51,16 +51,30 @@ jobs:
           apps/server/test/public/public-project-skills.test.ts
           apps/server/test/threads/thread-runtime-config.test.ts
           apps/app/src/components/tools/detail-page-recipes.test.tsx
+          apps/app/src/components/plugin/PluginSidebarFooterItems.test.tsx
           apps/app/src/views/LibraryView.test.tsx
           apps/app/src/components/secondary-panel/ThreadSecondaryPanelTabContent.markdown-images.test.tsx
           packages/plugin-sdk/src/internal/command-guard.test.ts
           packages/scripts/test/run-cli.test.ts
+      - name: Session file route checks
+        run: pnpm exec vitest run --maxWorkers=2 apps/server/test/public/public-thread-data.test.ts -t 'thread storage|stale scoped session'
       - name: Workspace Automations navigation checks
         run: |
           pnpm --filter bb-plugin-automations run test navigation.test.tsx
           pnpm --filter @cloudroom/app exec vitest run --config vitest.config.ts --maxWorkers=2 src/components/layout/AppLayout.tools-breadcrumbs.test.ts src/views/thread-detail/SplitThreadArea.test.tsx
+      - name: bapX product reporting regression
+        run: |
+          node --test apps/app/src/views/thread-detail/bug-report-handoff.test.mjs
+          pnpm --filter bb-plugin-github exec vitest run --config vitest.config.ts --maxWorkers=2 app.test.tsx app.logic.test.ts agency-report.test.ts server.rpc.test.ts
+          pnpm --filter @cloudroom/templates run generate:templates
+          pnpm --filter @cloudroom/templates run test test/templates.test.ts
       - name: Computer Use browser guidance checks
         run: pnpm --filter bb-plugin-computer-use run test server.test.ts
+      - name: Cloudroom account settings scope checks
+        run: |
+          pnpm --filter @cloudroom/app exec vitest run --maxWorkers=2 CloudEnvironmentSettingsSection.test.tsx
+          pnpm --filter @cloudroom/sdk exec vitest run --maxWorkers=2 cloudroom.test.ts
+          pnpm --filter @cloudroom/server exec vitest run --maxWorkers=2 cloudroom-sandboxes.test.ts -t 'keeps environment calls bound|does not accept a deferred environment|requires an account revision|imports a fixture variable'
       - name: App starter tests
         working-directory: starters/app-admin
         run: |

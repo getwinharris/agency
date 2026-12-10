@@ -124,8 +124,10 @@ device enrollment require the authorized sandbox path tracked in
 Use [release notes](../gui/docs/release-notes.md) for the public changes and their verification evidence. The desktop product version comes from [`gui/apps/desktop/package.json`](../gui/apps/desktop/package.json) at the deployed commit. Web releases have their own cadence and use the full `main` SHA as their revision.
 
 1. From the successful `Public web` run for the exact released `main` SHA, read `release.json` in the `agency-web-release` artifact. Confirm the SHA and immutable image digest match the Hostinger `last-good.json` receipt and the image's OCI revision label. Match the run and attempt to the `deploy` job and the VPS journal.
-2. Confirm each public `/healthz` reports the same SHA. The independent verifier
-   uses an authorized browser to exercise the changed behavior and record the
+2. From the exact release checkout, run the same smoke checks as Public web CI
+   over HTTPS with `./gui/apps/cli/bin/bapx-cli repo verify web --revision SHA --live`.
+   Exercise the changed behavior in a browser. The independent verifier uses
+   an authorized browser to exercise it separately and records the
    URL, viewport, exact served SHA, and result on the PR. Check the Admin
    sign-in page and signed-out HTTP 401 from `GET /api/admin/session` without
    changing production data. Confirm the previous healthy image remains
@@ -173,3 +175,39 @@ business sandbox API. Operator scripts are installed on the release host.
 Customer jobs run under the existing project grants in a non-root container
 with a project volume and no Docker socket or network. Customer publishing
 requires its own authorized product flow.
+
+## Verify isolated dynamic hosting
+
+Run `bash deploy/dynamic-pilot/verify.sh SOURCE_SHA` on a disposable Linux
+Docker host with OpenSSL. The verifier builds the exact candidate and the
+pinned email-link baseline from [#72](https://github.com/getwinharris/agency/pull/72).
+It verifies TLS, revision, sign-in, enquiry and role boundaries, persistence
+after replacement, and rollback with the same private data volume.
+
+Set `BAPX_PILOT_KEEP=1` to retain the staging proxy at VPS loopback port
+8443. The script prints the temporary CA and the hostname to resolve to
+127.0.0.1. This uses neither production DNS nor first-party proxy configuration.
+Default runs and failed staging runs remove their disposable volumes, owner
+password, and TLS private key. A successful loopback staging run retains those
+resources for browser QA. Use the names printed by the verifier to remove its
+containers, networks, volumes, and temporary directory when QA is complete.
+
+## Test the isolated customer app sample
+
+Public web runs the sample fixture after its PR web job passes. The fixture
+builds the exact job SHA and checks the app revision, signup and enquiry
+persistence across replacement, and separate member and Admin access. It
+runs with private test data and removes the Compose volumes on exit.
+
+On a disposable Linux Docker host, build the fixture from the checked-out
+revision and run the same test.
+
+```sh
+sha=$(git rev-parse HEAD)
+docker build -f deploy/dynamic-pilot/Dockerfile --build-arg "SOURCE_SHA=$sha" -t agency-app-sample:check .
+bash deploy/app-sample/test.sh agency-app-sample:check "$sha"
+```
+
+This is a local and PR CI fixture. The first-party Rust image and its release
+workflow remain independent of the sample. A public sample requires a
+separately reviewed deployment that meets the repository runtime policy.

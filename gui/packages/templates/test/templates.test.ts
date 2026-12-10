@@ -113,6 +113,23 @@ describe("@cloudroom/templates", () => {
     expect(cloud).not.toContain("awake for 2 hours, then stop");
   });
 
+  it("keeps bapX reporting separate from explicitly approved upstream feedback", () => {
+    for (const bugReports of ["", "on"]) {
+      const prompt = renderTemplate("standardAgentAppendInstructions", {
+        local: "on", cloud: "", bugReports, mac: "on", vps: "", windows: "",
+      });
+      expect(prompt).toContain("reviewAgencyReport");
+      expect(prompt).toContain("ask the user to approve the exact text and destination");
+      expect(prompt).toContain("normal harness command approval");
+      expect(prompt).not.toContain("When it's real, don't hesitate.");
+      if (bugReports) {
+        expect(prompt).toContain("approves the exact destination and text");
+      } else {
+        expect(prompt).not.toContain("Optional upstream Cloudroom feedback");
+      }
+    }
+  });
+
   it("offers Mac access everywhere and Local computer use only off Windows", () => {
     expect(systemPrompt("cloud")).toContain("room-cli mac pull");
     expect(systemPrompt("local")).toContain("read the `computer-use` skill");
