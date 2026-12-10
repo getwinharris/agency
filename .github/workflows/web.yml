@@ -71,6 +71,7 @@ jobs:
           bash -n deploy/deploy-web.sh
           bash -n deploy/deploy-web-ssh.sh
           bash deploy/qa/test-actions-deploy.sh
+          bash deploy/qa/test-release-metadata.sh
           bash -n deploy/publish-site.sh
           sudo visudo -cf deploy/web-deploy.sudoers
       - name: Build

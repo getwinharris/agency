@@ -266,6 +266,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- **Web deployment verification.** A bounded retry for incomplete GitHub run and job status is pending trusted driver installation and automatic deployment verification. [Delivery issue #60](https://github.com/getwinharris/agency/issues/60)
+
 - **Local project doctor.** The source CLI adds a read-only JSON diagnostic
   for the current Git checkout and its local project inventory. It does not
   diagnose managed projects or enable hosting, CRM or domain access.

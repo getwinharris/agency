@@ -1,4 +1,85 @@
 #!/usr/bin/env bash
+# Read-only release eligibility, shared with the checkout regression harness.
+build_metadata_state() {
+    local run state jobs
+    run=$(gh api -H 'Cache-Control: no-cache' "repos/$repo/actions/runs/$run_id") || return 1
+    state=$(jq -er --arg repo "$repo" --arg run "$run_id" --arg sha "$sha" --argjson attempt "$attempt" '
+        if (.id | tostring) != $run or .path != ".github/workflows/web.yml" or .name != "Public web"
+            or .event != "push" or .head_branch != "main" or .head_sha != $sha
+            or .head_repository.full_name != $repo then "refused: workflow identity mismatch"
+        elif (.run_attempt | type) != "number" or .run_attempt < 1 or .run_attempt != (.run_attempt | floor)
+            then "refused: invalid run attempt"
+        elif .run_attempt > $attempt then "refused: superseded run attempt"
+        elif .run_attempt == ($attempt - 1) then "pending: requested run attempt not visible"
+        elif .run_attempt < $attempt then "refused: requested run attempt too far ahead"
+        elif .status == "completed" then
+            if .conclusion == "success" then "eligible" else "refused: unsuccessful workflow" end
+        elif .conclusion != null then "refused: inconsistent workflow status"
+        elif .status == "in_progress" then "eligible"
+        elif (.status as $s | ["queued","requested","pending","waiting"] | index($s)) != null
+            then "pending: workflow has not started"
+        else "refused: unknown workflow status" end
+    ' <<< "$run") || return 1
+    if [[ $state != eligible ]]; then
+        printf '%s\n' "$state"
+        return
+    fi
+
+    # Failed-job reruns can inherit upstream successes. Select the latest record
+    # for each required name across pages, including failures and pending jobs.
+    jobs=$(gh api -H 'Cache-Control: no-cache' --paginate "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100") || return 1
+    jq -ers --arg run "$run_id" --arg sha "$sha" --argjson attempt "$attempt" '
+        if length == 0 or any(.[]; (.jobs | type) != "array") then error("invalid jobs response") else
+        ["app / app","core / core","web"] as $required |
+        [.[].jobs[]] as $all |
+        [$all[] | select(.name as $name | $required | index($name))] as $jobs |
+        if any($all[]; (.run_id | tostring) != $run or .head_sha != $sha)
+            then "refused: job identity mismatch"
+        elif any($all[]; (.run_attempt | type) != "number" or .run_attempt < 1
+            or .run_attempt != (.run_attempt | floor)) then "refused: invalid job attempt"
+        elif any($all[]; .run_attempt > $attempt) then "refused: superseded job attempt"
+        elif any($jobs[]; (.id | type) != "number" or .id < 1 or .id != (.id | floor))
+            then "refused: invalid required job ID"
+        else
+            ($jobs | group_by(.name) | map(max_by([.run_attempt, .id]))) as $latest |
+            [$latest[] | select(.run_attempt == $attempt and .status == "completed" and .conclusion != "success") | .name] as $failed |
+            if ($failed | length) > 0 then "refused: unsuccessful required jobs: " + ($failed | join(", "))
+            elif any($latest[]; .status != "completed" and
+                (.conclusion != null or (.status as $s | ["queued","requested","pending","waiting","in_progress"] | index($s)) == null))
+                then "refused: unknown required job status"
+            else ($required - [$latest[] | select(.status == "completed" and .conclusion == "success") | .name]) as $missing |
+                if ($missing | length) == 0 then "verified"
+                else "pending: required job success not visible: " + ($missing | join(", ")) end
+            end
+        end end
+    ' <<< "$jobs"
+}
+
+verify_build() {
+    local state read_number
+    for read_number in 1 2 3 4 5; do
+        if ! state=$(build_metadata_state); then
+            echo 'Cannot read or parse GitHub release metadata.' >&2
+            return 1
+        fi
+        if [[ $state == verified ]]; then
+            if (( read_number > 1 )); then
+                printf 'Public web run %s/%s verified on metadata read %s/5.\n' "$run_id" "$attempt" "$read_number" >&2
+            fi
+            return 0
+        fi
+        printf 'Public web run %s/%s metadata read %s/5: %s.\n' "$run_id" "$attempt" "$read_number" "$state" >&2
+        [[ $state == pending:* && $read_number -lt 5 ]] || return 1
+        sleep 15 || return 1
+    done
+}
+
+# The real SSH entrypoint executes this file. Sourcing it loads only the
+# read-only verification functions, without opening the host config or lock.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+    return 0
+fi
+
 set -euo pipefail
 umask 077
 
@@ -60,25 +141,6 @@ is_ancestor() {
     [[ $1 == "$2" ]] && return 0
     gh api "repos/$repo/compare/$1...$2" \
         --jq '.merge_base_commit.sha' | grep -Fxq -- "$1"
-}
-
-verify_build() {
-    local run jobs
-    run=$(gh api "repos/$repo/actions/runs/$run_id") || return 1
-    jq -e --arg repo "$repo" --arg sha "$sha" --arg attempt "$attempt" '
-        .path == ".github/workflows/web.yml" and .name == "Public web" and
-        .event == "push" and .head_branch == "main" and .head_sha == $sha and
-        .head_repository.full_name == $repo and (.run_attempt | tostring) == $attempt and
-        (.status == "in_progress" or (.status == "completed" and .conclusion == "success"))
-    ' <<< "$run" >/dev/null || return 1
-    # Rerunning only deploy leaves the upstream jobs on their prior attempt.
-    jobs=$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?filter=all&per_page=100") || return 1
-    jq -es --arg sha "$sha" --arg attempt "$attempt" '
-        [.[].jobs[] | select(.head_sha == $sha and .run_attempt <= ($attempt | tonumber))] |
-        group_by(.name) | map(max_by([.run_attempt, .id])) |
-        map(select(.status == "completed" and .conclusion == "success") | .name) as $passed |
-        (["app / app", "core / core", "web"] - $passed) == []
-    ' <<< "$jobs" >/dev/null
 }
 
 file_hash() {
