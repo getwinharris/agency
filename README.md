@@ -35,7 +35,8 @@ can open Account and search Help; operators additionally have Websites
 Pro (₹2,000) and Max (₹5,000) Cloud plans. Paid checkout is not open.
 Free is solo and local-only. One paid Cloud subscription is intended to
 include hosting; using your own agent subscription or keys does not grant
-bapX Cloud access. No native installers were published in this web rollout.
+bapX Cloud access. Native distribution is deferred until the web Cloud
+product is ready.
 
 See the [plan coverage and availability guide](https://docs.bapx.in/cloud-hosting/#plans-and-availability)
 for allowances and mailbox eligibility, and the
