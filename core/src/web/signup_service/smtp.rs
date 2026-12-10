@@ -106,7 +106,7 @@ impl SignupSmtpSender {
         let (Some(Ok(der)), None) = (certificates.next(), certificates.next()) else {
             return Err(DeliveryFailed::Rejected);
         };
-        let ca = Certificate::from_der(der.as_ref()).map_err(|_| DeliveryFailed::Rejected)?;
+        let ca = Certificate::from_der(der.to_vec()).map_err(|_| DeliveryFailed::Rejected)?;
         Self::build(
             relay,
             RELAY_NAME,
