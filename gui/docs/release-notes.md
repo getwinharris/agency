@@ -30,16 +30,17 @@ These entries record when Hostinger verified each deployed image. The desktop ve
 ### 10 December 2026, 14:37 IST
 
 Reverified the first-party HTTPS entry at `app.bapx.in`, originally deployed
-with the shared account flow on 27 November. Guest visits reach the canonical
-account, sign-in, and invitation signup pages; the host exposes no separate
-Admin or agent API. Browser checks also confirmed that the approved customer
-publishing pilot remains isolated. The route change is
+with the shared account flow on 27 November. Guest navigation reaches the
+canonical account, sign-in, and signup pages. Open invitation links on
+`bapx.in` directly because the App redirect drops their query values. The App
+hostname exposes no separate Admin or agent API. Browser checks also confirmed
+that the approved customer publishing pilot remains isolated. The route change is
 [PR #118](https://github.com/getwinharris/agency/pull/118).
 
 - Desktop source version `0.1.0`
 - Served SHA `54326cba33eec27c4635f6f577eef924429cb110`
 - Image `sha256:4c975ce201c25652deea251ee6b1d0519ddfc4908676a326bf7c1bd8c48e0ae7`
-- [Current exact-main deployment](https://github.com/getwinharris/agency/actions/runs/46842745862), attempt 1 · [Original App deployment](https://github.com/getwinharris/agency/actions/runs/46033724263), attempt 1 · [Independent six-host browser acceptance](https://github.com/getwinharris/agency/pull/118#issuecomment-7580512511)
+- [Exact-main deployment of `54326cba`](https://github.com/getwinharris/agency/actions/runs/46842745862), attempt 1 · [Original App deployment of `74176cd`](https://github.com/getwinharris/agency/actions/runs/46033724263), attempt 1 · [Independent browser acceptance on `74176cd` and 10 December author recheck on `54326cba`](https://github.com/getwinharris/agency/pull/118#issuecomment-7580512511)
 
 ### 30 November 2026, 12:49 IST
 
