@@ -21,7 +21,9 @@ async function request(path, data) {
     error.status = response.status;
     throw error;
   }
-  return payload;
+  return path === "session" && response.headers.get("X-bapX-Desktop-Pairing") === "1"
+    ? { ...payload, desktopPairing: true }
+    : payload;
 }
 
 function readInvitation() {
@@ -252,6 +254,56 @@ function displayIdentity(account) {
   byId("account-details").hidden = false;
 }
 
+function desktopCallback(value) {
+  if (typeof value !== "string") return null;
+  const match = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/cloudroom\/return\?state=[a-f0-9]{64}&code=[a-f0-9]{64}$/.exec(value);
+  if (!match || match[0] !== value) return null;
+  const port = Number(match[1]);
+  return port <= 65535 && port !== 80 ? value : null;
+}
+
+async function showDesktopPairing() {
+  let confirmation;
+  try {
+    const pending = await request("desktop");
+    if (pending?.pending !== true || typeof pending.confirmation !== "string" ||
+      !/^[a-f0-9]{64}$/.test(pending.confirmation)) return;
+    confirmation = pending.confirmation;
+  } catch (error) {
+    if (error.status === 401) location.replace("/sign-in/");
+    else if (error.status !== 404) message("Could not check for a desktop connection. Refresh to try again.", true);
+    return;
+  }
+
+  const prompt = byId("desktop-pairing");
+  const button = byId("confirm-desktop");
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    message("Connecting bapX Agents…");
+    try {
+      const callback = desktopCallback((await request("desktop", { confirmation }))?.callback);
+      if (callback) {
+        location.replace(callback);
+        return;
+      }
+      prompt.hidden = true;
+      message("Could not return to bapX Agents. Start again in the app.", true);
+    } catch (error) {
+      if (error.status === 401) {
+        location.replace("/sign-in/");
+      } else if ([403, 404, 409, 410].includes(error.status)) {
+        prompt.hidden = true;
+        message("This desktop request is unavailable for your account. Start again in the app if you have workspace access.", true);
+      } else {
+        message("Could not connect bapX Agents. Try again.", true);
+        button.disabled = false;
+      }
+    }
+  });
+  prompt.hidden = false;
+}
+
 async function showAccount() {
   message("Checking your session…");
   const adminButton = byId("show-admin");
@@ -282,8 +334,10 @@ async function showAccount() {
     message("Your bapX account does not have operator access.", true);
   });
   try {
-    displayIdentity(await request("session"));
+    const account = await request("session");
+    displayIdentity(account);
     message("");
+    if (account.role === "member" && account.desktopPairing) void showDesktopPairing();
   } catch (error) {
     if (error.status === 401) location.replace("/sign-in/");
     else message("Could not load your account. Refresh to try again.", true);

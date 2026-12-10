@@ -119,6 +119,39 @@ device enrollment require the authorized sandbox path tracked in
 [#46](https://github.com/getwinharris/agency/issues/46) and
 [#85](https://github.com/getwinharris/agency/issues/85).
 
+## Prepare a private desktop pairing preview
+
+Use the Linux-only `desktop-pairing-staging` example for a loopback rehearsal.
+It requires an unused account data directory, a disposable operator password
+file, the [approved workspace policy](../core/docs/business-sandbox.md), and
+an owner-only ledger directory. Use disposable policy, ledger, and password
+files. Keep the fixture on one trusted filesystem and use a single writer. The production server has no issuer configuration.
+
+```sh
+cargo run --locked --features desktop-pairing-staging --example desktop-pairing-staging -- \
+  WEB_ROOT UNUSED_DATA 127.0.0.1:8080 OPERATOR_PASSWORD_FILE POLICY_JSON LEDGER_DIR
+```
+
+For browser QA, put a local HTTPS proxy in front of the listener and preserve
+`Host: bapx.in`. Use an isolated browser profile that maps only the apex to
+the proxy and trusts the fixture certificate. Open `https://bapx.in` through
+that profile so the browser sends the exact apex Origin and accepts Secure
+cookies. Confirm the fixture revision before signing in. Leave public DNS and
+the browser's normal trust and profile settings alone.
+
+The dedicated Core must receive the grants in its protected ledger and keep
+its existing owner binding. Establish a protected handoff and serialized
+issuance and revocation before any public activation.
+
+Use a disposable member who has exactly one approved workspace and a second
+member with no workspaces. Confirm that only the assigned member can approve a
+native request. Check the five-minute browser handoff, one-use verifier
+exchange, and refusal of expired or replayed codes. Confirm that the scoped
+token can run an authorized task and reconnect to the same session in the
+bound workspace. Removing workspace membership prevents new credentials.
+Remove existing ledger grants and verify the old token and open stream fail
+before calling revocation complete.
+
 ## Record a verified release
 
 Use [release notes](../gui/docs/release-notes.md) for the public changes and their verification evidence. The desktop product version comes from [`gui/apps/desktop/package.json`](../gui/apps/desktop/package.json) at the deployed commit. Web releases have their own cadence and use the full `main` SHA as their revision.

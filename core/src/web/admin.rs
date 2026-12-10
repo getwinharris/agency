@@ -50,7 +50,12 @@ impl Admin {
         let Some(path) = env::var_os("BAPX_ADMIN_PASSWORD_FILE") else {
             return Ok(None);
         };
-        let file = File::open(FilePath::new(&path))?;
+        let username = env::var("BAPX_ADMIN_USERNAME").unwrap_or_else(|_| "operator".into());
+        Self::from_password_file(username, FilePath::new(&path)).map(Some)
+    }
+
+    pub(super) fn from_password_file(username: String, path: &FilePath) -> io::Result<Self> {
+        let file = File::open(path)?;
         let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.permissions().mode() & 0o137 != 0 {
             return Err(io::Error::other(
@@ -63,8 +68,7 @@ impl Admin {
         if password.len() as u64 > MAX_CREDENTIAL_BYTES {
             return Err(io::Error::other("Admin password file is too large"));
         }
-        let username = env::var("BAPX_ADMIN_USERNAME").unwrap_or_else(|_| "operator".into());
-        Self::new(username, password.trim_end_matches(['\r', '\n'])).map(Some)
+        Self::new(username, password.trim_end_matches(['\r', '\n']))
     }
 
     pub(super) fn new(username: String, password: &str) -> io::Result<Self> {

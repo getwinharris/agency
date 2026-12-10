@@ -361,6 +361,9 @@ async fn public_routes_and_private_intake() {
     for (host, path) in [
         ("agents.bapx.in", "/"),
         ("bapx.in", "/v1/health"),
+        ("bapx.in", "/desktop"),
+        ("bapx.in", "/api/auth/desktop"),
+        ("bapx.in", "/api/desktop/redeem"),
         ("bapx.in", "/brand/private.txt"),
         ("bapx.in", "/clients/example/"),
         (MEDIAHUB, "/mediahub/%2e%2e/%2e%2e/inquiries/private.json"),

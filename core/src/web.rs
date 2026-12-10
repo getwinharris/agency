@@ -3,6 +3,12 @@
 mod accounts;
 mod admin;
 mod admin_store;
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+mod desktop_exchange;
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+mod desktop_pairing;
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+pub mod desktop_pairing_staging;
 mod inquiry;
 #[cfg(feature = "signup-smtp-staging")]
 pub mod signup_staging;
@@ -47,6 +53,8 @@ struct Site {
     mediahub_copy: PathBuf,
     admin: Option<admin::Admin>,
     accounts: Option<accounts::Accounts>,
+    #[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+    desktop_pairing: Option<desktop_pairing::DesktopPairing>,
     #[cfg(target_os = "linux")]
     published: Option<Arc<published::PublishedSites>>,
 }
@@ -134,6 +142,8 @@ impl Site {
             mediahub_copy: data.join("mediahub-homepage.json"),
             admin: None,
             accounts: None,
+            #[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+            desktop_pairing: None,
             #[cfg(target_os = "linux")]
             published: None,
         })
@@ -145,7 +155,20 @@ fn router(site: Site) -> Router {
 }
 
 fn router_with_accounts(state: Arc<Site>, account_routes: Router<Arc<Site>>) -> Router {
-    let router = Router::new()
+    let router = Router::new();
+    #[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+    let (router, account_routes) = if state.desktop_pairing.is_some() {
+        (
+            router.route("/desktop", get(desktop_pairing::begin)).route(
+                "/api/desktop/redeem",
+                post(desktop_pairing::redeem).layer(DefaultBodyLimit::max(2048)),
+            ),
+            account_routes.merge(accounts::desktop_routes()),
+        )
+    } else {
+        (router, account_routes)
+    };
+    let router = router
         .route("/healthz", get(health))
         .route("/favicon.svg", get(favicon))
         .route(
