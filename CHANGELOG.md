@@ -6,6 +6,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
 
+- Add operator DNS record inspection for supported bapX names in the signed-in Domains panel.
+
 - Open the published hosting pilot from the signed-in operator’s Websites panel.
 
 - Retry a timed-out initial production SSH connection once on a fresh GitHub Actions runner.
