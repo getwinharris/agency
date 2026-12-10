@@ -128,6 +128,8 @@ h3 { margin: 1.4rem 0 .5rem; font-size: .84rem; }
   margin: 0 0 1.2rem;
 }
 .metrics div { padding: 1rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--panel); }
+#website-release .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+#website-release dd { font-size: 1rem; overflow-wrap: anywhere; }
 .metrics dt { display: flex; align-items: center; gap: .45rem; margin: 0 0 .5rem; color: var(--muted); font-size: .82rem; }
 .metrics dd { margin: 0; font: 550 1.65rem ui-monospace, monospace; }
 .status-dot { display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: #b4aab9; flex: 0 0 .5rem; }

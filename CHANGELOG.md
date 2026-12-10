@@ -6,6 +6,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Add operator DNS record inspection for supported bapX names in the signed-in Domains panel.
 
+- Open the published hosting pilot from the signed-in operator’s Websites panel.
+
 - Retry a timed-out initial production SSH connection once on a fresh GitHub Actions runner.
 
 - Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.
