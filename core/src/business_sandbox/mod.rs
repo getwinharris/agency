@@ -142,7 +142,14 @@ impl Policy {
         if bytes.len() > MAX_POLICY {
             return Err(invalid("sandbox policy exceeds the size limit"));
         }
-        let policy: Self = serde_json::from_slice(&bytes)?;
+        let policy: Self = serde_json::from_slice(&bytes).map_err(|error| {
+            // Serde messages can include operator-supplied policy values.
+            invalid(&format!(
+                "invalid sandbox policy JSON at line {}, column {}",
+                error.line(),
+                error.column()
+            ))
+        })?;
         policy.validate()?;
         Ok(policy)
     }
@@ -291,7 +298,14 @@ async fn run_job(
 ) -> Response {
     let policy = match Policy::read(&service.policy_file) {
         Ok(policy) if policy.settings == service.settings => policy,
-        _ => return failure(StatusCode::SERVICE_UNAVAILABLE),
+        Ok(_) => {
+            eprintln!("sandbox policy settings changed; restart worker to apply settings");
+            return failure(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        Err(error) => {
+            eprintln!("sandbox policy reload failed: {error}");
+            return failure(StatusCode::SERVICE_UNAVAILABLE);
+        }
     };
     let grant = match policy.authorize(&headers, &business, &project) {
         Ok(grant) => grant,
@@ -434,7 +448,7 @@ mod inference_tests {
             .unwrap();
         assert_eq!(allowed(), None);
         let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
-        *scope = json!({"entitled":true,"budget_microusd":100,"applications":{"worker":{"key_sha256":hash(key.as_bytes()),"harness":"opencode","model":"fixture"}}});
+        *scope = json!({"entitled":true,"budget_microusd":100,"applications":{"worker":{"key_sha256":"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb","harness":"opencode","model":"fixture"}}});
         std::fs::write(&path, policy.to_string()).unwrap();
         assert_eq!(allowed(), Some(100));
         for args in [

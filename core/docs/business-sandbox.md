@@ -115,6 +115,10 @@ before accepting customer workloads. This pilot is only exposed on loopback.
 
 ### Private inference grant policy
 
+Upgrade every worker reading the policy before adding inference entries. Older
+workers reject unknown fields. Before rolling back a worker, remove inference
+entries and verify an existing sandbox job succeeds with the original policy.
+
 Each project may include an optional `inference` entry. The private policy
 reader requires an explicit entitlement, a positive project budget in
 millionths of a US dollar, and an application grant matching the exact model
