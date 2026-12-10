@@ -1,32 +1,39 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { rm } from "node:fs/promises";
-import { win32 } from "node:path";
-import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { waitForChildExit } from "./child-process-helpers.mjs";
 
-const execute = promisify(execFile);
+const windowsSupervisor = fileURLToPath(new URL("./report-fixture-windows.py", import.meta.url));
 
-export async function stopReportFixtureChild(child, {
-  platform = process.platform,
-  systemRoot = process.env.SystemRoot,
-  runCommand = execute,
-} = {}) {
-  // Never act on an identity whose exit has already been observed.
-  if (child.exitCode !== null || child.signalCode !== null || child.startupError) return;
+export function startReportFixtureChild(exe, args, { cwd, env }) {
+  const child = process.platform === "win32"
+    ? spawn("python.exe", ["-I", "-B", windowsSupervisor, exe, ...args], {
+        cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
+      })
+    : spawn(exe, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  child.on("error", error => { child.startupError = error; });
+  child.stdin?.on("error", error => { child.stopPipeError = error; });
+  child.tail = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on("data", chunk => { child.tail = (child.tail + chunk).slice(-1800); });
+  }
+  return child;
+}
+
+export async function stopReportFixtureChild(child, { platform = process.platform } = {}) {
+  if (child.startupError) return;
   if (platform === "win32") {
-    if (!Number.isSafeInteger(child.pid) || child.pid <= 0 || !systemRoot) {
-      throw new Error("Missing Windows fixture PID or SystemRoot.");
-    }
-    // Windows child.kill() terminates only the launcher, skipping its JS
-    // signal handlers and leaving server/daemon/provider helpers behind.
-    // Kill only this still-live, directly spawned fixture and its descendants.
-    await runCommand(win32.join(systemRoot, "System32", "taskkill.exe"),
-      ["/PID", String(child.pid), "/T", "/F"], { timeout: 10_000, windowsHide: true });
-    if (!(await waitForChildExit(child, 5_000))) {
-      throw new Error("Windows report QA fixture did not exit: " + child.pid);
+    // EOF asks the supervisor to terminate its job. A clean exit acknowledges
+    // that the entire job is empty, including descendants of an exited launcher.
+    if (child.exitCode === null && child.signalCode === null) child.stdin.end();
+    if (!(await waitForChildExit(child, 12_000)) || child.exitCode !== 0) {
+      const detail = child.tail?.trim();
+      throw new Error(`Windows report QA job did not confirm shutdown (${child.exitCode}/${child.signalCode}).${detail ? `\n${detail}` : ""}`,
+        { cause: child.stopPipeError });
     }
     return;
   }
+  if (child.exitCode !== null || child.signalCode !== null) return;
   child.kill("SIGTERM");
   if (await waitForChildExit(child, 3_500)) return;
   child.kill("SIGKILL");
@@ -40,15 +47,18 @@ export async function finishReportFixture(run, { root, children, channels }, {
   removeFixture = rm,
 } = {}) {
   const errors = [];
-  async function attempt(step) {
-    try { await step(); } catch (error) { errors.push(error); }
-  }
+  const attempt = async (step) => {
+    try { await step(); return true; } catch (error) { errors.push(error); return false; }
+  };
   await attempt(run);
   for (const ws of channels) await attempt(() => ws.close());
-  for (const child of [...children].reverse()) await attempt(() => stopChild(child));
-  // Recursive removal remains mandatory. Retry short-lived filesystem locks,
-  // but report a persistent lock along with any earlier test or cleanup error.
-  await attempt(() => removeFixture(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }));
+  let stopped = true;
+  for (const child of [...children].reverse()) {
+    if (!(await attempt(() => stopChild(child)))) stopped = false;
+  }
+  if (stopped) {
+    await attempt(() => removeFixture(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }));
+  }
   if (errors.length === 1) throw errors[0];
   if (errors.length > 1) {
     throw new AggregateError(errors, "Report QA failed; see test and cleanup errors below.");

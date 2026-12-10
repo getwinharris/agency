@@ -1,6 +1,6 @@
 // Native desktop QA: fresh runner profile, packaged runtime + renderer, no provider or GitHub credentials.
 import assert from "node:assert/strict";
-import { spawn, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { resolvePackagedAppBinary } from "./packaged-app-paths.mjs";
-import { finishReportFixture } from "./report-fixture-cleanup.mjs";
+import { finishReportFixture, startReportFixtureChild } from "./report-fixture-cleanup.mjs";
 
 const execute = promisify(execFile);
 const root = await mkdtemp(join(tmpdir(), "bapx-report-"));
@@ -32,11 +32,8 @@ async function waitFor(label, read) {
 }
 
 function start(exe, args, env) {
-  const child = spawn(exe, args, { env, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const child = startReportFixtureChild(exe, args, { env, cwd: root });
   children.push(child);
-  child.tail = "";
-  child.on("error", e => { child.startupError = e; });
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => { child.tail = (child.tail + chunk).slice(-1800); });
   return child;
 }
 

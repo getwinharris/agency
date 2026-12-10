@@ -1,46 +1,62 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtemp, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { test } from "node:test";
-import { finishReportFixture, stopReportFixtureChild } from "./report-fixture-cleanup.mjs";
+import { finishReportFixture, startReportFixtureChild, stopReportFixtureChild } from "./report-fixture-cleanup.mjs";
 
-function fixtureChild(pid) {
+function fixtureChild() {
   return Object.assign(new EventEmitter(), {
-    pid, exitCode: null, signalCode: null,
-    kill() { assert.fail("must not kill only the Windows launcher"); },
+    exitCode: null, signalCode: null,
   });
 }
 
-test("Windows terminates the owned PID and descendants before resolving", async () => {
-  const child = fixtureChild(1729);
-  let exited = false;
-  await stopReportFixtureChild(child, {
-    platform: "win32", systemRoot: "C:\\Windows",
-    runCommand: async (file, args) => {
-      assert.equal(file, "C:\\Windows\\System32\\taskkill.exe");
-      assert.deepEqual(args, ["/PID", "1729", "/T", "/F"]);
+test("Windows waits for the job supervisor's clean exit after EOF", async () => {
+  const child = fixtureChild();
+  child.stdin = {
+    end() {
       setImmediate(() => {
-        child.exitCode = 1;
-        exited = true;
-        child.emit("exit", 1, null);
+        child.exitCode = 0;
+        child.emit("exit", 0, null);
       });
     },
-  });
-  assert.equal(exited, true);
+  };
+  await stopReportFixtureChild(child, { platform: "win32" });
+  assert.equal(child.exitCode, 0);
 });
 
-test("Windows never acts on an already exited or failed-to-spawn fixture", async () => {
-  for (const child of [
-    Object.assign(fixtureChild(314), { exitCode: 0 }),
-    Object.assign(fixtureChild(undefined), { startupError: Error("spawn failed") }),
-  ]) {
-    await stopReportFixtureChild(child, {
-      platform: "win32", systemRoot: "C:\\Windows",
-      runCommand: () => assert.fail("must not target a stale PID"),
-    });
+test("Windows distinguishes a completed supervisor from a failed or interrupted one", async () => {
+  await stopReportFixtureChild(Object.assign(fixtureChild(), { exitCode: 0 }), { platform: "win32" });
+  for (const state of [{ exitCode: 1 }, { signalCode: "SIGTERM" }]) {
+    await assert.rejects(stopReportFixtureChild(Object.assign(fixtureChild(), state), { platform: "win32" }),
+      /did not confirm shutdown/);
   }
+});
+
+test("Windows stops a running launcher and descendant before removing fixture data", {
+  skip: process.platform !== "win32",
+  timeout: 30_000,
+}, async () => {
+  const root = await mkdtemp(join(tmpdir(), "report fixture tree-"));
+  const child = startReportFixtureChild(process.execPath, ["--input-type=commonjs", "-e", `
+    const { spawn } = require("node:child_process");
+    const descendant = spawn(process.execPath, ["-e", "console.log(process.ppid,process.pid);setInterval(()=>{},1000)"],
+      { stdio: "inherit" });
+    descendant.on("error", error => { throw error; });
+  `], { cwd: root });
+  const lines = createInterface({ input: child.stdout });
+  let pids;
+  await finishReportFixture(async () => {
+    const [line] = await once(lines, "line", { signal: AbortSignal.timeout(10_000) });
+    pids = line.trim().split(/\s+/).map(Number);
+    assert.equal(pids.length, 2);
+    assert.ok(pids.every(pid => Number.isSafeInteger(pid) && pid > 0));
+    for (const pid of pids) assert.equal(process.kill(pid, 0), true);
+  }, { root, children: [child], channels: [lines] });
+  for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  await assert.rejects(stat(root), { code: "ENOENT" });
 });
 
 test("cleanup attempts every owned child, in reverse, and removes the workspace", async () => {
@@ -55,20 +71,34 @@ test("cleanup attempts every owned child, in reverse, and removes the workspace"
   await assert.rejects(stat(root), { code: "ENOENT" });
 });
 
-test("a tree-stop failure or persistent directory lock never masks the UI failure", async () => {
+test("a stop failure preserves the workspace and still attempts every fixture child", async () => {
   const ui = new Error("UI assertion");
   const stop = new Error("Could not stop fixture tree");
+  const stopped = [];
+  await assert.rejects(
+    finishReportFixture(() => { throw ui; }, {
+      root: "synthetic path", children: [10, 20], channels: [],
+    }, {
+      stopChild: (child) => {
+        stopped.push(child);
+        if (child === 20) throw stop;
+      },
+      removeFixture: () => assert.fail("must preserve a workspace used by a live fixture"),
+    }),
+    (error) => error instanceof AggregateError && error.errors[0] === ui && error.errors[1] === stop,
+  );
+  assert.deepEqual(stopped, [20, 10]);
+});
+
+test("a persistent directory lock after shutdown never masks the UI failure", async () => {
+  const ui = new Error("UI assertion");
   const busy = Object.assign(new Error("Directory in use"), { code: "EBUSY" });
   await assert.rejects(
     finishReportFixture(() => { throw ui; }, {
-      root: "synthetic path", children: [1729], channels: [],
+      root: "synthetic path", children: [], channels: [],
     }, {
-      stopChild: () => stopReportFixtureChild(fixtureChild(1729), {
-        platform: "win32", systemRoot: "C:\\Windows", runCommand: () => { throw stop; },
-      }),
       removeFixture: () => { throw busy; },
     }),
-    (error) => error instanceof AggregateError &&
-      error.errors[0] === ui && error.errors[1] === stop && error.errors[2] === busy,
+    (error) => error instanceof AggregateError && error.errors[0] === ui && error.errors[1] === busy,
   );
 });
