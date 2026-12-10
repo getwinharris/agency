@@ -29,11 +29,12 @@ These entries record when Hostinger verified each deployed image. The desktop ve
 
 ### 10 December 2026, 14:37 IST
 
-Added `app.bapx.in` as a first-party HTTPS entry to the shared bapX account
-window. Guest visits reach the canonical account, sign-in, and invitation
-signup pages; the host exposes no separate Admin or agent API. Browser checks
-also confirmed that the approved customer publishing pilot remains isolated.
-The original route change is [PR #118](https://github.com/getwinharris/agency/pull/118).
+Reverified the first-party HTTPS entry at `app.bapx.in`, originally deployed
+with the shared account flow on 27 November. Guest visits reach the canonical
+account, sign-in, and invitation signup pages; the host exposes no separate
+Admin or agent API. Browser checks also confirmed that the approved customer
+publishing pilot remains isolated. The route change is
+[PR #118](https://github.com/getwinharris/agency/pull/118).
 
 - Desktop source version `0.1.0`
 - Served SHA `54326cba33eec27c4635f6f577eef924429cb110`
