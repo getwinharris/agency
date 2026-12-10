@@ -607,6 +607,7 @@ async fn published_host_serves_its_own_artifacts_and_never_enters_first_party_ro
         (Method::GET, APP, "/api/auth/session"),
         (Method::GET, APP, "/api/admin/session"),
         (Method::GET, APP, "/v1/sessions"),
+        (Method::POST, APP, "/signup-bridge.js"),
         (Method::GET, APP, "/not-an-entry-page"),
         (Method::GET, APP, "/brand/favicon.svg"),
         (Method::GET, PILOT, "/source.txt"),
