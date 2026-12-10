@@ -51,7 +51,8 @@ pub(in super::super) fn open_configured(site: Arc<Site>, path: &Path) -> io::Res
         return Err(invalid());
     }
     let mut key = [0u8; 32];
-    for (byte, pair) in key.iter_mut().zip(proof_key_hex.as_bytes().chunks_exact(2)) {
+    let (pairs, _) = proof_key_hex.as_bytes().as_chunks::<2>();
+    for (byte, pair) in key.iter_mut().zip(pairs) {
         let hex = std::str::from_utf8(pair).map_err(|_| invalid())?;
         *byte = u8::from_str_radix(hex, 16).map_err(|_| invalid())?;
     }
