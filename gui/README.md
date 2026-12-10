@@ -61,6 +61,26 @@ pnpm exec turbo run dev --filter=@cloudroom/desktop
 
 Dev mode uses its own ports and profile. Local agents need their own installed, signed-in CLIs. For remote sessions on your own machine, see [connect the desktop app](../core/docs/setup.md#connect-the-desktop-app).
 
+## Verify a linked Cloud child on macOS
+
+Use an installed bapX Agents candidate on an isolated Mac, an approved Cloud
+account with access to the selected provider and model, and a disposable Git
+project. Push a test branch with a unique marker file, then start a Local parent
+agent in the same project. From the agent's terminal, run:
+
+```sh
+bapx-cli thread spawn --project "$PROJECT_ID" --machine cloud --parent-self \
+  --provider "$PROVIDER" --model "$MODEL" --base-branch "$PUSHED_BRANCH" \
+  --request-id "$REQUEST_ID" --prompt 'Read the marker file and report its contents.' --json
+```
+
+Use a fresh request ID and leave the child visible. Confirm the recorded
+execution target, actual Git revision and model, the child nested under the
+parent in the sidebar, and the result in the parent thread. Record the
+candidate SHA and the child and parent test results without including
+credentials. A successful create response alone does not verify execution.
+See [release notes](docs/release-notes.md#pending) for availability.
+
 ## Checks
 
 Use the [Agency project index](../docs/project-index.json) to locate a guide,

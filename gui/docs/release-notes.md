@@ -27,6 +27,36 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 2 December 2026, 14:20 IST
+
+Hostinger deployed the shared Rust web image for the commit that added the
+Agency bug and feature report workflow. All six first-party hosts reported the
+same ready revision. The report workflow was exercised in private desktop and
+Android candidates. The public web rollout did not publish an installer or
+enable automatic submission to GitHub. See [Product reporting](#product-reporting)
+for the verified scope.
+[PR #168](https://github.com/getwinharris/agency/pull/168) ·
+[Exact candidate and production evidence](https://github.com/getwinharris/agency/pull/168#issuecomment-7340238147)
+
+- Desktop source version `0.1.0`
+- Served SHA `54326cba33eec27c4635f6f577eef924429cb110`
+- Image `sha256:4c975ce201c25652deea251ee6b1d0519ddfc4908676a326bf7c1bd8c48e0ae7`
+- [Exact-main workflow and image manifest](https://github.com/getwinharris/agency/actions/runs/46842745862), attempt 1 · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/46842745862/job/143334815775)
+
+### 30 November 2026, 14:18 IST
+
+Published the release notes that distinguish the planned hosted workspace,
+customer deployment, and hosted-site mail from capabilities verified so far.
+Independent desktop and mobile browser checks confirmed the timeline and
+Pending entries rendered after rollout.
+[PR #138](https://github.com/getwinharris/agency/pull/138) ·
+[Production verification](https://github.com/getwinharris/agency/pull/138#issuecomment-7273494317)
+
+- Desktop source version `0.1.0`
+- Served SHA `146123ef563c6f92d45e29403b938bfe53f3f677`
+- Image `sha256:7a018c1e96713bfa836af9556f851e00c63709e52f2fb49496bc5fc09543aeb4`
+- [Exact-main workflow and image manifest](https://github.com/getwinharris/agency/actions/runs/46383014209), attempt 1 · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/46383014209/job/141732485103)
+
 ### 30 November 2026, 12:49 IST
 
 The checkout CLI and CI now use the same public web release check. The release
@@ -226,7 +256,13 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
   Managed Cloud. [Project skills](configuration.md#bapx-enterprise-workflow-skill)
   · [Source skill #153](https://github.com/getwinharris/agency/issues/153)
 
-- **Desktop Cloud environment.** Settings separates upcoming bapX Agent Cloud, Private Core readiness, and inherited Cloudroom account controls. This is not Cloud activation; packaged desktop availability is pending. [#154](https://github.com/getwinharris/agency/issues/154)
+- **Desktop Cloud environment.** Settings shows bapX Agent Cloud, Private Core readiness, and the separate upstream Cloudroom account. Cloudroom environment edits require the active verified Cloudroom account and are refused if the account changes before saving. Packaged desktop availability is pending. [Settings #158](https://github.com/getwinharris/agency/pull/158) · [Account checks #164](https://github.com/getwinharris/agency/pull/164)
+
+- **Linked Cloud child on macOS.** The source CLI accepts an explicit Git
+  branch and provider model for a linked child. Installed Mac acceptance is
+  pending for launching it from a Local parent, seeing it under that parent,
+  confirming the actual branch and model, and receiving its result.
+  [Cloud handoff verification #146](https://github.com/getwinharris/agency/issues/146)
 
 - **Local project inventory.** `bapx-cli project inventory` (also `room-cli`) generates and checks a tracked-path map and index inside a local Git checkout. Public package availability and Enterprise aggregation are not verified. [Command reference](cli-guide-and-skill.md#local-project-inventory)
 
@@ -240,3 +276,18 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 - **Cloud billing and usage.** The advertised entry tier is 5 GB at ₹500/month. Billing, renewals, storage measurement and entitlement enforcement are not verified for self-service. Hosting is included in Cloud, not sold as a separate hosting subscription. [Billing and entitlements #50](https://github.com/getwinharris/agency/issues/50)
 - **Customer app and website hosting.** An operator can inspect an approved release snapshot; restart and rollback passed in isolated CI. These do not enable customer publishing. Building or importing from GitHub, deploying, connecting a custom domain with HTTPS, and managing a live site are pending customer acceptance. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Release inspection #132](https://github.com/getwinharris/agency/pull/132) · [Isolated rollback #75](https://github.com/getwinharris/agency/pull/75)
 - **Email for hosted sites.** `mail.bapx.in` is the planned webmail entry for eligible hosted sites, not an available service. Customer domain ownership, mailbox provisioning, quotas and real send/receive still need verification. bapX signup codes will use a separate transactional sender, not customer mailboxes. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Transactional delivery #59](https://github.com/getwinharris/agency/issues/59)
+
+## Product reporting
+
+In a desktop candidate, use **Report a bug** in a thread to prepare a draft
+with the agent, or open the GitHub panel and choose **Report bug or feature**
+to prepare one directly. Search for existing Agency issues, review the draft
+and related issues, and remove private details before opening it on GitHub.
+You decide whether to submit it there. Cloudroom feedback remains a separate
+action for the upstream service.
+
+Private packaged tests covered both desktop entry points and the Android
+report controls. Public download availability, real GitHub submission and
+the VPS intake workflow remain unverified.
+[Candidate verification](https://github.com/getwinharris/agency/pull/168#issuecomment-7339654049) ·
+[VPS intake #167](https://github.com/getwinharris/agency/issues/167)
