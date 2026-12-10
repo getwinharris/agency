@@ -110,6 +110,10 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
     ["Free Pricing exclusions missing", "www.bapx.in/pricing/", [200, "Solo, local only; ₹500/month; Coming soon"], /missing No hosted mailboxes, websites, or cloud agents/],
     ["incorrect Pricing copy", "www.bapx.in/pricing/", [200, "Solo, local only; ₹700/month"], /missing ₹500\/month/],
     ["anonymous Admin access", "bapx.in/api/admin/session", [200, "Opened"], /expected HTTP 401, received 200/],
+    ["missing password recovery link", "bapx.in/sign-in/", [200, '<a href="/forgot-username/">Forgot username?</a>'], /missing href="\/forgot-password\/"/],
+    ["wrong recovery endpoint", "bapx.in/forgot-username/", [200, "Account"], /missing action=.*recovery\/username\/request/],
+    ["invalid availability", "bapx.in/api/auth/recovery/availability", [200, '{"emailRecovery":"false"}'], /Invalid email recovery availability/],
+    ["stale recovery script", "bapx.in/auth/recovery.js", [200, "// stale"], /Recovery script differs/],
     ["escaping favicon redirect", "bapx.in/favicon.svg", [308, "", { Location: "https://docs.bapx.in/brand/favicon.svg" }], /expected a permanent redirect/],
     ["wrong favicon bytes", "admin.bapx.in/favicon.ico", [200, "changed"], /asset differs from favicon.ico/],
   ]) {
