@@ -226,7 +226,11 @@ superseded releases.
 - GitHub Actions starts the Hostinger deployment for a push to `main` after
   required checks complete and the exact revision's verified image and release
   manifest are published. Include changes to shared code, build inputs, and
-  deployment configuration. Keep production deployment event-driven and verify
+  deployment configuration. The trusted driver may briefly reread incomplete
+  GitHub metadata. It must still confirm the matching push, run, current
+  attempt and latest successful required jobs before activation. Install
+  reviewed driver changes on the VPS through the deployment guide.
+  Keep production deployment event-driven and verify
   the exact served revision and rollback image on each release. A timeout
   before the initial SSH connection may use one fresh Actions runner. Follow
   that job through completion and verify the served SHA.
