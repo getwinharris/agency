@@ -153,7 +153,16 @@ async function verifyWeb(origin, revision) {
   await page("mediahub.bapx.in", "/clients/nebo-lifestyle-clinic/", [/Nebo Lifestyle Clinic/i]);
   await page("admin.bapx.in", "/", ['<h1 id="login-title">Sign in</h1>']);
   await page("admin.bapx.in", "/api/admin/session", [], 401);
-  for (const path of ["/sign-in/", "/signup/", "/account/"]) await page("bapx.in", path);
+  await page(apex, "/sign-in/", ['href="/forgot-password/"', 'href="/forgot-username/"']);
+  for (const path of ["/signup/", "/account/"]) await page(apex, path);
+  for (const kind of ["password", "username"]) {
+    await page(apex, `/forgot-${kind}/`, [`action="/api/auth/recovery/${kind}/request"`, 'src="/auth/recovery.js"']);
+  }
+  const recovery = await page(apex, "/api/auth/recovery/availability");
+  if (typeof JSON.parse(recovery).emailRecovery !== "boolean") throw new Error("Invalid email recovery availability.");
+  const recoveryScript = await page(apex, "/auth/recovery.js");
+  const expectedRecovery = await readFile(new URL("../../www/public/auth/recovery.js", import.meta.url));
+  if (!recoveryScript.equals(expectedRecovery)) throw new Error("Recovery script differs from the release checkout.");
   for (const path of ["/api/auth/session", "/api/admin/session"]) await page("bapx.in", path, [], 401);
   await page("docs.bapx.in", "/api/auth/session", [], 404);
   await page("bapx.in", "/admin/", [], 404);

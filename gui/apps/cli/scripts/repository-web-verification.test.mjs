@@ -44,7 +44,13 @@ routes.set("docs.bapx.in/release-notes/", [200, `<h2>Verified web deployments</h
 routes.set("docs.bapx.in/docs.css", [200, "body {}"]);
 routes.set("mediahub.bapx.in/clients/nebo-lifestyle-clinic/", [200, "Nebo Lifestyle Clinic"]);
 routes.set("admin.bapx.in/", [200, '<h1 id="login-title">Sign in</h1>']);
-for (const path of ["/sign-in/", "/signup/", "/account/"]) routes.set(`bapx.in${path}`, [200, "Account"]);
+routes.set("bapx.in/sign-in/", [200, '<a href="/forgot-password/">Forgot password?</a><a href="/forgot-username/">Forgot username?</a>']);
+for (const kind of ["password", "username"]) {
+  routes.set(`bapx.in/forgot-${kind}/`, [200, `<form action="/api/auth/recovery/${kind}/request"></form><script src="/auth/recovery.js"></script>`]);
+}
+routes.set("bapx.in/api/auth/recovery/availability", [200, JSON.stringify({emailRecovery: false})]);
+routes.set("bapx.in/auth/recovery.js", [200, readFileSync(new URL("../../www/public/auth/recovery.js", import.meta.url))]);
+for (const path of ["/signup/", "/account/"]) routes.set(`bapx.in${path}`, [200, "Account"]);
 for (const path of ["bapx.in/api/auth/session", "bapx.in/api/admin/session", "admin.bapx.in/api/admin/session"]) {
   routes.set(path, [401, "Sign in"]);
 }
@@ -104,6 +110,10 @@ test("checkout CLI verifies a loopback image and fails on release drift", async 
     ["Free Pricing exclusions missing", "www.bapx.in/pricing/", [200, "Solo, local only; ₹500/month; Coming soon"], /missing No hosted mailboxes, websites, or cloud agents/],
     ["incorrect Pricing copy", "www.bapx.in/pricing/", [200, "Solo, local only; ₹700/month"], /missing ₹500\/month/],
     ["anonymous Admin access", "bapx.in/api/admin/session", [200, "Opened"], /expected HTTP 401, received 200/],
+    ["missing password recovery link", "bapx.in/sign-in/", [200, '<a href="/forgot-username/">Forgot username?</a>'], /missing href="\/forgot-password\/"/],
+    ["wrong recovery endpoint", "bapx.in/forgot-username/", [200, "Account"], /missing action=.*recovery\/username\/request/],
+    ["invalid availability", "bapx.in/api/auth/recovery/availability", [200, '{"emailRecovery":"false"}'], /Invalid email recovery availability/],
+    ["stale recovery script", "bapx.in/auth/recovery.js", [200, "// stale"], /Recovery script differs/],
     ["escaping favicon redirect", "bapx.in/favicon.svg", [308, "", { Location: "https://docs.bapx.in/brand/favicon.svg" }], /expected a permanent redirect/],
     ["wrong favicon bytes", "admin.bapx.in/favicon.ico", [200, "changed"], /asset differs from favicon.ico/],
   ]) {

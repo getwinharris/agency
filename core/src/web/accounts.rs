@@ -436,7 +436,17 @@ pub(super) fn staging_routes(
 
 fn signup_routes(signup: Option<Arc<signup_service::Signup>>) -> Router<Arc<Site>> {
     let availability_signup = signup.clone();
+    let recovery_signup = signup.clone();
     let router = Router::new()
+        .route(
+            "/recovery/availability",
+            get(move |State(site): State<Arc<Site>>| {
+                let available = recovery_signup
+                    .as_ref()
+                    .is_some_and(|signup| signup.is_for_site(&site));
+                async move { Json(json!({ "emailRecovery": available })) }
+            }),
+        )
         .route("/sign-in", post(sign_in))
         .route("/signup", post(sign_up))
         .route(
@@ -554,9 +564,19 @@ async fn sign_in(
         };
         let allowed = PasswordHash::verify(&password, member.map(|member| &member.password));
         let member = member.filter(|_| allowed).ok_or(INVALID_LOGIN)?;
+        // Recheck under the same writer used by password reset. A login which
+        // verified an old hash must not mint a session after reset revoked it.
+        let email = email.ok_or(INVALID_LOGIN)?;
+        let _writer = accounts.writer.lock().map_err(|_| UNAVAILABLE)?;
+        let current = accounts.read().map_err(|_| UNAVAILABLE)?;
+        if !current.members.get(&email).is_some_and(|fresh| {
+            fresh.id == member.id && fresh.password.value == member.password.value
+        }) {
+            return Err(INVALID_LOGIN);
+        }
         accounts.issue(Principal {
             id: member.id.clone(),
-            identifier: email.ok_or(INVALID_LOGIN)?,
+            identifier: email,
             role: Role::Member,
         })
     })

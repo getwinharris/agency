@@ -302,10 +302,17 @@ fn static_path(name: &str, path: &str) -> Option<PathBuf> {
     match (name, relative) {
         (APEX, "sign-in") => Some("sign-in/index.html".into()),
         (APEX, "signup") => Some("signup/index.html".into()),
+        (APEX, "forgot-password") => Some("forgot-password/index.html".into()),
+        (APEX, "forgot-username") => Some("forgot-username/index.html".into()),
         (APEX, "account") => Some("account/index.html".into()),
-        (APEX, "admin/index.js" | "auth/index.js" | "auth/index.css" | "auth/management.css") => {
-            Some(relative.into())
-        }
+        (
+            APEX,
+            "admin/index.js"
+            | "auth/index.js"
+            | "auth/recovery.js"
+            | "auth/index.css"
+            | "auth/management.css",
+        ) => Some(relative.into()),
         ("bapx.in" | "www.bapx.in", "" | "index.html") => Some("index.html".into()),
         ("bapx.in" | "www.bapx.in", "privacy") => Some("privacy/index.html".into()),
         (APEX | "www.bapx.in", "download") => Some("download/index.html".into()),
@@ -345,7 +352,10 @@ async fn static_page(
         return StatusCode::NOT_FOUND.into_response();
     }
     let page = uri.path().trim_end_matches('/');
-    let account_page = matches!(page, "/sign-in" | "/signup" | "/account");
+    let account_page = matches!(
+        page,
+        "/sign-in" | "/signup" | "/forgot-password" | "/forgot-username" | "/account"
+    );
     let apex = name.as_deref() == Some(APEX);
     if name.as_deref() == Some(APP) {
         let target = match page {
