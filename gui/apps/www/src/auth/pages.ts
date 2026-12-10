@@ -100,6 +100,17 @@ export function accountPages(): Record<string, string> {
           <dt>Signed in as</dt>
           <dd id="account-identifier"></dd>
         </dl>
+        <section id="business-profile" aria-labelledby="profile-heading" hidden>
+          <h2 id="profile-heading">Set up your business profile</h2>
+          <form id="business-profile-form" class="account-form" method="post" action="/api/auth/business-profile" hidden>
+            <label for="organization-name">Organization name</label>
+            <input id="organization-name" name="organizationName" autocomplete="organization" maxlength="100" required>
+            <label for="business-details">What does your business do?</label>
+            <textarea id="business-details" name="businessDetails" rows="3" maxlength="240" required></textarea>
+            <button class="button button-primary" type="submit">Save business profile</button>
+          </form>
+          <p class="account-status" id="profile-status" role="status"></p>
+        </section>
         <a href="https://docs.bapx.in/private-core/">Set up bapX Agents</a>
         <button class="button button-secondary" id="account-sign-out" type="button">Sign out</button>
       </div>`),
