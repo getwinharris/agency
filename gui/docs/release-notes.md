@@ -30,7 +30,9 @@ These entries record when Hostinger verified each deployed image. The desktop ve
 ### 2 December 2026, 14:20 IST
 
 Hostinger deployed the shared Rust web image for the commit that added the
-Agency bug and feature report workflow. All six first-party hosts reported the
+Agency bug and feature report workflow. [bapX](https://bapx.in/), [www](https://www.bapx.in/),
+[Docs](https://docs.bapx.in/), [MediaHub](https://mediahub.bapx.in/),
+[Admin](https://admin.bapx.in/), and [App](https://app.bapx.in/) reported the
 same ready revision. The report workflow was exercised in private desktop and
 Android candidates. The public web rollout did not publish an installer or
 enable automatic submission to GitHub. See [Product reporting](#product-reporting)
@@ -45,7 +47,7 @@ for the verified scope.
 
 ### 30 November 2026, 14:18 IST
 
-Published the release notes that distinguish the planned hosted workspace,
+Published the [release notes](https://docs.bapx.in/release-notes/) that distinguish the planned hosted workspace,
 customer deployment, and hosted-site mail from capabilities verified so far.
 Independent desktop and mobile browser checks confirmed the timeline and
 Pending entries rendered after rollout.

@@ -66,19 +66,26 @@ Dev mode uses its own ports and profile. Local agents need their own installed, 
 Use an installed bapX Agents candidate on an isolated Mac, an approved Cloud
 account with access to the selected provider and model, and a disposable Git
 project. Push a test branch with a unique marker file, then start a Local parent
-agent in the same project. From the agent's terminal, run:
+agent in the same project. In the parent's terminal, confirm `ROOM_PROJECT_ID`
+is set. Set `PROVIDER` and `MODEL` to the IDs from the Cloud picker and
+`PUSHED_BRANCH` to the exact branch you pushed. Generate `REQUEST_ID` once
+for this run with `uuidgen` and keep the value for retries.
 
 ```sh
-bapx-cli thread spawn --project "$PROJECT_ID" --machine cloud --parent-self \
+bapx-cli thread spawn --project "$ROOM_PROJECT_ID" --machine cloud --parent-self \
   --provider "$PROVIDER" --model "$MODEL" --base-branch "$PUSHED_BRANCH" \
   --request-id "$REQUEST_ID" --prompt 'Read the marker file and report its contents.' --json
 ```
 
-Use a fresh request ID and leave the child visible. Confirm the recorded
+Leave the child visible. If spawn goes unanswered, retry the same command
+with the same request ID. Confirm the recorded
 execution target, actual Git revision and model, the child nested under the
-parent in the sidebar, and the result in the parent thread. Record the
-candidate SHA and the child and parent test results without including
-credentials. A successful create response alone does not verify execution.
+parent in the sidebar, and the result in the parent thread. When an approved
+Cloud VM is in scope, confirm sign-in, access to the test workspace, and a
+read or write on that VM's allocated test storage. Reconnect and check that
+the child, result, and expected test data are still available. Record the
+candidate SHA and observations without including credentials. A successful
+create response alone does not verify execution.
 See [release notes](docs/release-notes.md#pending) for availability.
 
 ## Checks
