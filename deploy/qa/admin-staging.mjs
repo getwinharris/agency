@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
@@ -37,7 +37,7 @@ async function backendPort() {
   throw new Error("Disposable bapx-web did not bind to loopback");
 }
 
-function startGateway(port) {
+function startGateway(socketPath) {
   const server = createServer({
     key: readFileSync(join(stage, "key.pem")),
     cert: readFileSync(join(stage, "cert.pem")),
@@ -53,8 +53,7 @@ function startGateway(port) {
     if (host !== "admin.bapx.in" && !apexApi) delete headers.cookie;
     if (host === "app.bapx.in") delete headers.authorization;
     const upstream = request({
-      hostname: "127.0.0.1",
-      port,
+      socketPath,
       method: incoming.method,
       path: incoming.url,
       headers,
@@ -114,6 +113,7 @@ exec "$BAPX_ADMIN_QA_CHROME" "$@" --no-proxy-server \\
 }
 
 let gateway;
+let relay;
 let started = false;
 const stop = () => signal.abort();
 process.once("SIGINT", stop);
@@ -138,9 +138,11 @@ try {
   const certificateKey = createHash("sha256").update(key).digest("base64");
 
   run("docker", [
-    "run", "--detach", "--rm", "--name", container, "--network", "host", "--read-only",
+    "run", "--detach", "--rm", "--name", container, "--network", "none", "--read-only",
+    "--cpus", "1", "--memory", "256m", "--memory-swap", "256m", "--pids-limit", "96",
+    "--log-driver", "local", "--log-opt", "max-size=1m", "--log-opt", "max-file=2",
     "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
-    "--tmpfs", "/var/lib/bapx-web:rw,uid=10001,gid=10001,mode=0700",
+    "--tmpfs", "/var/lib/bapx-web:rw,size=32m,uid=10001,gid=10001,mode=0700",
     "--env", "BAPX_WEB_LISTEN=127.0.0.1:0",
     "--env", "BAPX_ADMIN_USERNAME=" + operator,
     "--env", "BAPX_ADMIN_PASSWORD_FILE=/run/secrets/staging-admin",
@@ -148,11 +150,31 @@ try {
     candidate.Id,
   ]);
   started = true;
-  gateway = await startGateway(await backendPort());
+  const port = await backendPort();
+  const pid = run("docker", ["inspect", "--format", "{{.State.Pid}}", container]);
+  const socketPath = join(stage, "web.sock");
+  // The trusted host relay enters only the container network namespace. Its
+  // Unix socket lives in the private host directory, outside the image mounts.
+  relay = spawn("nsenter", [
+    "--target", pid, "--net", "--no-fork", "systemd-socket-activate", "--listen=" + socketPath,
+    "/usr/lib/systemd/systemd-socket-proxyd", "127.0.0.1:" + port,
+  ], { stdio: ["ignore", "ignore", "inherit"] });
+  const relayReady = new Promise((_, reject) => {
+    relay.once("error", reject);
+    relay.once("exit", () => reject(new Error("Disposable Admin relay exited")));
+  });
+  await Promise.race([relayReady, (async () => {
+    for (let attempt = 0; attempt < 100 && !existsSync(socketPath); attempt++) {
+      await setTimeout(25, undefined, { signal: signal.signal });
+    }
+    if (!existsSync(socketPath)) throw new Error("Disposable Admin relay did not bind");
+  })()]);
+  gateway = await startGateway(socketPath);
   console.log("Testing Admin on disposable loopback for " + revision + " (" + candidate.Id + ")");
   await verifyBrowser(gateway.address().port, certificateKey);
 } finally {
   gateway?.close();
+  relay?.kill();
   try {
     if (started) run("docker", ["stop", "--time", "2", container]);
   } finally {

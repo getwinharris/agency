@@ -63,6 +63,11 @@ async function api(path, expectedStatus, body) {
   return result.body;
 }
 
+async function expectUrl(url) {
+  await page.waitForURL(url);
+  assert.equal(await page.evaluate(() => location.href), url);
+}
+
 async function signIn(identity, password, legacyLogin = false) {
   await page.locator(legacyLogin ? "#username" : "#identifier").fill(identity);
   await page.locator("#password").fill(password);
@@ -74,12 +79,12 @@ for (const origin of [apex, legacy, mediahub, app]) await proveStage(origin);
 assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport);
 
 await open(app + "/");
-assert.ok(await page.waitForURL(apex + "/sign-in/"), "Guest App entry did not redirect to sign-in");
+await expectUrl(apex + "/sign-in/");
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 for (const route of ["session", "inquiries", "mediahub"]) await api("/api/admin/" + route, 401);
 await api("/api/auth/account-overview", 401);
 await signIn(operator, operatorPassword);
-assert.ok(await page.waitForURL(apex + "/account/"));
+await expectUrl(apex + "/account/");
 await text("#account-identifier", operator);
 await page.getByRole("button", { name: "Admin", exact: true }).click();
 await page.getByRole("heading", { name: "Project inquiries", exact: true }).waitFor({ state: "visible" });
@@ -143,7 +148,7 @@ await open(invitation.href);
 await page.locator("#password").fill(memberPassword);
 await page.locator("#confirm-password").fill(memberPassword);
 await page.getByRole("button", { name: "Create account", exact: true }).click();
-assert.ok(await page.waitForURL(apex + "/account/"));
+await expectUrl(apex + "/account/");
 await text("#account-identifier", member);
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 assert.equal(await page.locator("#admin-workspace").isVisible(), false);
@@ -153,8 +158,20 @@ await api("/api/auth/account-overview", 403);
 await api("/api/admin/inquiries/" + record.id, 403, { updatedAt: record.updatedAt, status: "closed", notes: "denied" });
 await api("/api/admin/mediahub", 403, { headline: "denied", briefIntro: "denied", updatedAt: null });
 await page.getByRole("button", { name: "Sign out", exact: true }).click();
-assert.ok(await page.waitForURL(apex + "/sign-in/"));
+await expectUrl(apex + "/sign-in/");
 await api("/api/admin/inquiries", 401);
+await open(invitation.href);
+await page.locator("#password").fill(memberPassword);
+await page.locator("#confirm-password").fill(memberPassword);
+await page.getByRole("button", { name: "Create account", exact: true }).click();
+await text("#account-status", "This invitation is invalid or expired.");
+await api("/api/auth/session", 401);
+await open(apex + "/sign-in/?returnTo=" + encodeURIComponent("https://unknown.example.test/"));
+await signIn(member, memberPassword);
+await expectUrl(apex + "/account/");
+await text("#account-identifier", member);
+assert.equal((await api("/api/auth/session", 200)).role, "member");
+assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 
 await taskSpaces.useOrCreate("Admin staging operator");
 await open(apex + "/account/");

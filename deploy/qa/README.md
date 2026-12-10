@@ -1,7 +1,7 @@
 # Shared Admin staging QA
 
 Run the browser acceptance against an already built bapX web image on a
-disposable Linux Docker host with Node.js, OpenSSL, Google Chrome, and Ego.
+disposable Linux Docker host with Node.js, OpenSSL, Google Chrome, Ego, nsenter, systemd-socket-activate and systemd-socket-proxyd.
 Run the harness as root on that host so the generated operator password
 file can be owned by the image's UID 10001. To use a different local Chrome
 binary, set `BAPX_ADMIN_QA_CHROME`. Pass the image and its full source SHA.
@@ -12,7 +12,7 @@ node deploy/qa/admin-staging.mjs "$BAPX_WEB_IMAGE" "$BAPX_WEB_REVISION"
 
 The harness checks the image's OCI revision and runs the ordinary
 `bapx-core serve-web` entry point with a fresh tmpfs data store, a generated
-operator credential, and a loopback listener. It opens separate browser
+operator credential, and an isolated loopback listener. The image uses no Docker network, one CPU, 256 MiB of memory, 96 PIDs and a 32 MiB data tmpfs. A host-owned Unix socket relays HTTP into its network namespace. It opens separate browser
 profiles at 1440 × 1000 and 390 × 844. A local HTTPS gateway preserves the
 canonical origins so secure host-only cookies and same-origin checks work
 as in the app. Chrome maps those hosts to the fixture and blocks other
@@ -22,7 +22,7 @@ disposable container, account state, profiles and keys.
 
 The browser checks the App entry and shared sign-in, operator Admin in the
 account window, receipt and update of a synthetic MediaHub brief, draft and
-published copy, invitation totals and redemption, and continued access at
+published copy, invitation totals, redemption and reuse rejection, member sign-in with an unknown return URL, and continued access at
 the separate legacy Admin host. Separate guest and ordinary member sessions
 check hidden Admin controls, HTTP 401 and HTTP 403, and persistence of the
 operator's edits after denied member requests.
