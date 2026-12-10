@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add email-based password resets and sign-in identifier reminders for verified members when transactional mail is configured. Both recovery links explain availability on the sign-in page.
+
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
 
 - Add operator DNS record inspection for supported bapX names in the signed-in Domains panel.

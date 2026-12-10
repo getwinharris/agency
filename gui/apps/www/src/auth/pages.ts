@@ -1,10 +1,11 @@
 import { brandLockup, brandStylesheet, faviconLinks } from "../brand.ts";
 import { adminWorkspace } from "../admin/pages.ts";
+import { recoveryContent, type RecoveryPage } from "./recovery.ts";
 
 const origin = "https://bapx.in";
 export const signInUrl = `${origin}/sign-in/`;
 
-function accountPage(route: "sign-in" | "signup" | "account", title: string, content: string) {
+function accountPage(route: "sign-in" | "signup" | "account" | RecoveryPage, title: string, content: string) {
   const signedInPage = route === "account";
   return `<!doctype html>
 <html lang="en">
@@ -21,7 +22,7 @@ function accountPage(route: "sign-in" | "signup" | "account", title: string, con
   <link rel="stylesheet" href="/auth/index.css">${signedInPage ? `
   <link rel="stylesheet" href="/auth/management.css">
   <script type="module" src="/admin/index.js"></script>` : ""}
-  <script type="module" src="/auth/index.js"></script>
+  <script type="module" src="/auth/${route.startsWith("forgot-") ? "recovery" : "index"}.js"></script>
 </head>
 <body data-account-page="${route}">
   <a class="skip" href="#main">Skip to content</a>
@@ -60,7 +61,10 @@ export function accountPages(): Record<string, string> {
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
         <button class="button button-primary" type="submit" disabled>Sign in</button>
-      </form>`),
+      </form>
+      <p class="account-help"><a href="/forgot-password/">Forgot password?</a> · <a href="/forgot-username/">Forgot username?</a></p>`),
+    "forgot-password/index.html": accountPage("forgot-password", "Reset your password", recoveryContent("forgot-password")),
+    "forgot-username/index.html": accountPage("forgot-username", "Find your sign-in identifier", recoveryContent("forgot-username")),
     "signup/index.html": accountPage("signup", "Create your bapX account", `
       <form class="account-form" id="account-form" method="post" action="/api/auth/signup" hidden>
         <p class="account-help" id="password-help">Choose a password with at least 15 characters.</p>

@@ -44,7 +44,13 @@ routes.set("docs.bapx.in/release-notes/", [200, `<h2>Verified web deployments</h
 routes.set("docs.bapx.in/docs.css", [200, "body {}"]);
 routes.set("mediahub.bapx.in/clients/nebo-lifestyle-clinic/", [200, "Nebo Lifestyle Clinic"]);
 routes.set("admin.bapx.in/", [200, '<h1 id="login-title">Sign in</h1>']);
-for (const path of ["/sign-in/", "/signup/", "/account/"]) routes.set(`bapx.in${path}`, [200, "Account"]);
+routes.set("bapx.in/sign-in/", [200, '<a href="/forgot-password/">Forgot password?</a><a href="/forgot-username/">Forgot username?</a>']);
+for (const kind of ["password", "username"]) {
+  routes.set(`bapx.in/forgot-${kind}/`, [200, `<form action="/api/auth/recovery/${kind}/request"></form><script src="/auth/recovery.js"></script>`]);
+}
+routes.set("bapx.in/api/auth/recovery/availability", [200, JSON.stringify({emailRecovery: false})]);
+routes.set("bapx.in/auth/recovery.js", [200, readFileSync(new URL("../../www/public/auth/recovery.js", import.meta.url))]);
+for (const path of ["/signup/", "/account/"]) routes.set(`bapx.in${path}`, [200, "Account"]);
 for (const path of ["bapx.in/api/auth/session", "bapx.in/api/admin/session", "admin.bapx.in/api/admin/session"]) {
   routes.set(path, [401, "Sign in"]);
 }

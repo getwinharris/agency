@@ -1,8 +1,10 @@
-//! Email-verified registration. Mutation routes are mounted only by the isolated harness.
+//! Verified member registration and recovery. Mutation routes require a configured mail service.
 //! One portal/account writer, stable operator-provisioned key, private local filesystem.
 use super::*;
 use axum::{Extension, http::Uri};
 use ring::hmac;
+#[path = "account_recovery.rs"]
+mod recovery;
 use std::{fs, os::unix::fs::OpenOptionsExt};
 
 const COOLDOWN: u64 = 60;
@@ -53,6 +55,7 @@ pub(super) fn code_routes(signup: Arc<Signup>) -> Router<Arc<Site>> {
     Router::new()
         .route("/signup/code/request", post(request_code))
         .route("/signup/code/finish", post(finish_code))
+        .merge(recovery::routes())
         .layer(Extension(signup))
 }
 
@@ -124,13 +127,17 @@ fn signup_cookie(token: &str, ttl: u64) -> String {
 }
 
 fn cookie_token(headers: &HeaderMap) -> Option<String> {
+    named_cookie(headers, BROWSER_COOKIE)
+}
+
+fn named_cookie(headers: &HeaderMap, cookie_name: &str) -> Option<String> {
     let mut values = headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|cookies| cookies.split(';'))
         .filter_map(|cookie| cookie.trim().split_once('='))
-        .filter(|(name, _)| *name == BROWSER_COOKIE);
+        .filter(|(name, _)| *name == cookie_name);
     let (_, first) = values.next()?;
     values.next().is_none().then(|| first.to_owned())
 }
@@ -144,16 +151,38 @@ fn hex_char(value: u8) -> bool {
     value.is_ascii_digit() || (b'a'..=b'f').contains(&value)
 }
 
-/// Transactional signup delivery, not hosted customer mail. An implementation
+/// Transactional account delivery through the configured sender. An implementation
 /// must enforce its own bounded timeouts and must not log/retain the plaintext code.
 pub(super) trait Sender: Send + Sync {
-    fn send_code(
+    fn deliver(
         &self,
+        purpose: MailPurpose,
         address: &str,
         flow: &str,
         attempt_id: &str,
         code: &str,
     ) -> Result<(), DeliveryFailed>;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MailPurpose {
+    Signup,
+    Password,
+    Identifier,
+}
+
+impl MailPurpose {
+    fn flow_scope(self, email: &str) -> String {
+        match self {
+            Self::Signup => email.to_owned(),
+            Self::Password => format!("password\0{email}"),
+            Self::Identifier => format!("identifier\0{email}"),
+        }
+    }
+
+    fn member_scope(self, email: &str, id: &str) -> String {
+        format!("{}\0{id}", self.flow_scope(email))
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -300,8 +329,17 @@ impl Signup {
     /// Starts work if capacity exists. The opaque receipt is not a promise of
     /// admission or mail delivery. Only call from the guarded first-party router.
     fn begin(self: &Arc<Self>, browser: &Browser, email: &str) -> Result<String, Failure> {
+        self.begin_for(browser, email, MailPurpose::Signup)
+    }
+
+    fn begin_for(
+        self: &Arc<Self>,
+        browser: &Browser,
+        email: &str,
+        purpose: MailPurpose,
+    ) -> Result<String, Failure> {
         let address = normalize_email(email).ok_or(INVALID)?;
-        let flow = self.flow(browser, &address);
+        let flow = self.flow(browser, &purpose.flow_scope(&address));
         let expires = browser.expires;
         if let Ok(permit) = Arc::clone(&self.requests).try_acquire_owned() {
             let signup = Arc::clone(self);
@@ -310,9 +348,9 @@ impl Signup {
                 let _permit = permit;
                 // Nothing below this line determines the HTTP response. Never
                 // expose account existence or per-recipient sender errors.
-                if signup.send(&address, &handle, expires).is_err() {
+                if signup.send(&address, &handle, expires, purpose).is_err() {
                     eprintln!(
-                        "Signup delivery failed to access the private account or proof store."
+                        "Account mail delivery failed to access the private account or proof store."
                     );
                 }
             });
@@ -320,19 +358,35 @@ impl Signup {
         Ok(flow)
     }
 
-    fn send(&self, address: &str, flow: &str, browser_expires: u64) -> io::Result<()> {
+    fn send(
+        &self,
+        address: &str,
+        flow: &str,
+        browser_expires: u64,
+        purpose: MailPurpose,
+    ) -> io::Result<()> {
         let site = &self.site;
         let accounts = site.accounts.as_ref().ok_or_else(invalid_store)?;
         let operator = site.admin.as_ref().map(|admin| admin.operator_username());
-        if reserved(address, operator) || accounts.read()?.members.contains_key(address) {
+        if reserved(address, operator) {
             return Ok(());
         }
-        let Some(stage) = self.ledger.stage(address, flow, browser_expires)? else {
+        let records = accounts.read()?;
+        let scope = match (purpose, records.members.get(address)) {
+            (MailPurpose::Signup, None) => address.to_owned(),
+            (MailPurpose::Password | MailPurpose::Identifier, Some(member))
+                if recovery::verified(accounts, address, &member.id)? =>
+            {
+                purpose.member_scope(address, &member.id)
+            }
+            _ => return Ok(()),
+        };
+        let Some(stage) = self.ledger.stage(&scope, flow, browser_expires)? else {
             return Ok(());
         };
         match self
             .sender
-            .send_code(address, flow, &stage.attempt_id, &stage.code)
+            .deliver(purpose, address, flow, &stage.attempt_id, &stage.code)
         {
             Ok(()) => {
                 // The relay already accepted the message. Retry only the
@@ -340,20 +394,29 @@ impl Signup {
                 for delay_ms in [25, 100] {
                     if self
                         .ledger
-                        .delivery_result(address, flow, &stage.attempt_id, true)
+                        .delivery_result(
+                            &scope,
+                            flow,
+                            &stage.attempt_id,
+                            purpose != MailPurpose::Identifier,
+                        )
                         .is_ok()
                     {
                         return Ok(());
                     }
                     std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                 }
-                self.ledger
-                    .delivery_result(address, flow, &stage.attempt_id, true)
+                self.ledger.delivery_result(
+                    &scope,
+                    flow,
+                    &stage.attempt_id,
+                    purpose != MailPurpose::Identifier,
+                )
             }
             Err(DeliveryFailed::Rejected) => {
-                eprintln!("Signup relay rejected the submission or could not be reached.");
+                eprintln!("Account mail relay rejected the submission or could not be reached.");
                 self.ledger
-                    .delivery_result(address, flow, &stage.attempt_id, false)
+                    .delivery_result(&scope, flow, &stage.attempt_id, false)
             }
             // Keep the unverifiable attempt until proof expiry. The code cannot
             // redeem, and another request cannot trigger an immediate duplicate.
@@ -410,8 +473,13 @@ impl Signup {
             // A failed account write may burn the proof; the inverse ordering could
             // create a member without durably consuming it.
             let password = PasswordHash::derive(&password)?;
-            accounts
-                .update(|records| insert_member(records, email, password, operator, CODE_INVALID))
+            accounts.update(|records| {
+                let member = insert_member(records, email, password, operator, CODE_INVALID)?;
+                // The attestation binds both the email and immutable member ID. A failed
+                // subsequent account write cannot authorize an existing or replacement member.
+                recovery::mark_verified(accounts, &member).map_err(|_| UNAVAILABLE)?;
+                Ok(member)
+            })
         })
         .await
         .map_err(|_| UNAVAILABLE)?
@@ -756,8 +824,9 @@ mod tests {
         fails: AtomicBool,
     }
     impl Sender for Mailbox {
-        fn send_code(
+        fn deliver(
             &self,
+            _purpose: MailPurpose,
             _address: &str,
             flow: &str,
             _attempt_id: &str,
@@ -882,8 +951,9 @@ mod tests {
     fn indeterminate_delivery_is_unusable_and_does_not_trigger_a_second_send() {
         struct AmbiguousMailbox(Mutex<Vec<String>>);
         impl Sender for AmbiguousMailbox {
-            fn send_code(
+            fn deliver(
                 &self,
+                _purpose: MailPurpose,
                 _address: &str,
                 _flow: &str,
                 _attempt_id: &str,
@@ -905,7 +975,7 @@ mod tests {
         .unwrap()
         .unwrap();
         let flow = "00112233445566778899aabbccddeeff";
-        signup.send(EMAIL, flow, u64::MAX).unwrap();
+        signup.send(EMAIL, flow, u64::MAX, MailPurpose::Signup).unwrap();
         let code = mail.0.lock().unwrap()[0].clone();
         assert!(!signup.ledger.consume(EMAIL, flow, &code).unwrap());
         signup
@@ -921,7 +991,7 @@ mod tests {
                 Ok(((), true))
             })
             .unwrap();
-        signup.send(EMAIL, flow, u64::MAX).unwrap();
+        signup.send(EMAIL, flow, u64::MAX, MailPurpose::Signup).unwrap();
         assert_eq!(mail.0.lock().unwrap().len(), 1);
     }
 
@@ -1526,5 +1596,8 @@ mod tests {
     async fn delivered(signup: &Signup, mail: &Mailbox, flow: &str) -> String {
         idle(signup).await;
         mail.items.lock().unwrap().remove(flow).unwrap()
+    }
+    mod recovery_tests {
+        include!("account_recovery_tests.rs");
     }
 }
