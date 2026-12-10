@@ -310,7 +310,11 @@ impl Signup {
                 let _permit = permit;
                 // Nothing below this line determines the HTTP response. Never
                 // expose account existence or per-recipient sender errors.
-                let _ = signup.send(&address, &handle, expires);
+                if signup.send(&address, &handle, expires).is_err() {
+                    eprintln!(
+                        "Signup delivery failed to access the private account or proof store."
+                    );
+                }
             });
         }
         Ok(flow)
@@ -330,16 +334,33 @@ impl Signup {
             .sender
             .send_code(address, flow, &stage.attempt_id, &stage.code)
         {
-            Ok(()) => self
-                .ledger
-                .delivery_result(address, flow, &stage.attempt_id, true),
+            Ok(()) => {
+                // The relay already accepted the message. Retry only the
+                // idempotent local acknowledgment, never the SMTP submission.
+                for delay_ms in [25, 100] {
+                    if self
+                        .ledger
+                        .delivery_result(address, flow, &stage.attempt_id, true)
+                        .is_ok()
+                    {
+                        return Ok(());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                }
+                self.ledger
+                    .delivery_result(address, flow, &stage.attempt_id, true)
+            }
             Err(DeliveryFailed::Rejected) => {
+                eprintln!("Signup relay rejected the submission or could not be reached.");
                 self.ledger
                     .delivery_result(address, flow, &stage.attempt_id, false)
             }
             // Keep the unverifiable attempt until proof expiry. The code cannot
             // redeem, and another request cannot trigger an immediate duplicate.
-            Err(DeliveryFailed::Indeterminate) => Ok(()),
+            Err(DeliveryFailed::Indeterminate) => {
+                eprintln!("Signup relay acceptance was unconfirmed.");
+                Ok(())
+            }
         }
     }
 

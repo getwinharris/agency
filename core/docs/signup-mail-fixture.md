@@ -64,7 +64,7 @@ Use this mode once the mail owner has provisioned the bapX VPS relay with
 STARTTLS, `AUTH PLAIN` advertised after TLS, a certificate for `mail.bapx.in`,
 and a dedicated transactional credential for `noreply@bapx.in`. Supply the
 operator-approved issuing CA trust anchor in `VPS_SMTP_CA_PEM`. Use one approved,
-controlled inbox and a fresh, private stage. Use a private file outside the web
+controlled inbox and a fresh, private stage. Use a private file outside all source checkouts and the web
 root with mode `0600`. Supply the exact normalized mailbox address as
 `recipient` and the SMTP authentication values as `username` and `password`
 in that JSON file. Keep the file out of source, command arguments, and evidence.
@@ -90,6 +90,14 @@ time, and Message-ID with the code and credentials omitted.
    Confirm the already-redeemed code cannot be used again and repeated requests
    do not send outside the cooldown and hourly limits. The existing proof
    store tests cover the expiry, replay, and send limits without real mail.
+
+Staging logs distinguish a definite relay failure, unconfirmed submission,
+and a local store failure without including addresses, codes, or credentials.
+After a confirmed SMTP acceptance the sender retries only the local ledger
+acknowledgment. If the process crashes before saving that acknowledgment,
+the existing flow cannot prove delivery. Start a fresh isolated stage and
+request a new code for the controlled inbox. The staging command deliberately
+creates a new signing key and store on each run.
 
 Keep public email-code activation off until the mail owner has verified DNS,
 TLS, queue behavior, and real inbox delivery and an independent verifier has

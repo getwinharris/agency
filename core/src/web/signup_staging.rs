@@ -77,8 +77,11 @@ pub async fn serve(
 }
 
 fn read_relay_account(path: &Path, web_root: &Path) -> io::Result<accounts::RelayAccount> {
-    let invalid =
-        || io::Error::other("SMTP relay account must be a private file outside the web root");
+    let invalid = || {
+        io::Error::other(
+            "SMTP relay account must be a private file outside source checkouts and the web root",
+        )
+    };
     let directory = path
         .parent()
         .filter(|parent| parent.is_absolute())
@@ -86,6 +89,12 @@ fn read_relay_account(path: &Path, web_root: &Path) -> io::Result<accounts::Rela
         .canonicalize()?;
     if directory.starts_with(web_root) {
         return Err(invalid());
+    }
+    // Linked worktrees use a .git file and ordinary checkouts a directory.
+    for parent in directory.ancestors() {
+        if parent.join(".git").try_exists()? {
+            return Err(invalid());
+        }
     }
     let file = OpenOptions::new()
         .read(true)
@@ -105,4 +114,48 @@ fn read_relay_account(path: &Path, web_root: &Path) -> io::Result<accounts::Rela
         return Err(invalid());
     }
     serde_json::from_slice(&bytes).map_err(|_| io::Error::other("Invalid SMTP relay account"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn relay_file_must_be_outside_a_linked_or_ordinary_checkout() {
+        let private = std::env::temp_dir().join(format!(
+            "bapx-relay-path-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        DirBuilder::new().mode(0o700).create(&private).unwrap();
+        let directory = private.join("subdirectory");
+        fs::create_dir(&directory).unwrap();
+        let path = directory.join("relay.json");
+        {
+            use std::io::Write;
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&path)
+                .unwrap();
+            file.write_all(
+                br#"{"recipient":"fixture@example.test","username":"test","password":"test"}"#,
+            )
+            .unwrap();
+        }
+        let web = private.join("web");
+        assert!(read_relay_account(&path, &web).is_ok());
+        let marker = private.join(".git");
+        fs::write(&marker, "gitdir: unused").unwrap();
+        assert!(read_relay_account(&path, &web).is_err());
+        fs::remove_file(&marker).unwrap();
+        fs::create_dir(marker).unwrap();
+        assert!(read_relay_account(&path, &web).is_err());
+        fs::remove_dir_all(private).unwrap();
+    }
 }

@@ -202,11 +202,15 @@ mod tests {
     const CODE: &str = "123901";
     const READ_CAP: usize = 4096;
 
+    const VPS_RECIPIENT: &str = "vps-recipient@example.test";
+    const VPS_USER: &str = "vps-fixture-user";
+    const VPS_PASSWORD: &str = "vps-fixture-pass";
+
     fn fixture_account() -> RelayAccount {
         RelayAccount {
-            recipient: RECIPIENT.to_owned(),
-            username: "fixture-user".to_owned(),
-            password: "fixture-pass".to_owned(),
+            recipient: VPS_RECIPIENT.to_owned(),
+            username: VPS_USER.to_owned(),
+            password: VPS_PASSWORD.to_owned(),
         }
     }
 
@@ -370,6 +374,7 @@ mod tests {
         mode: Mode,
         observed: oneshot::Sender<Observed>,
         capture: Option<oneshot::Sender<String>>,
+        vps: bool,
     ) {
         let (mut tcp, address) = listener.accept().await.unwrap();
         assert!(address.ip().is_loopback());
@@ -394,10 +399,13 @@ mod tests {
         let mut tls = handshake.expect("synthetic TLS handshake");
         assert!(read_line(&mut tls).await.starts_with(b"EHLO "));
         say(&mut tls, b"250-fixture.invalid\r\n250 AUTH PLAIN\r\n").await;
-        // Both values are fixed synthetic markers, base64 for NUL,user,NUL,password.
-        assert!(
-            read_line(&mut tls).await == b"AUTH PLAIN AGZpeHR1cmUtdXNlcgBmaXh0dXJlLXBhc3M=\r\n"
-        );
+        let expected_auth: &[u8] = if vps {
+            b"AUTH PLAIN AHZwcy1maXh0dXJlLXVzZXIAdnBzLWZpeHR1cmUtcGFzcw==\r\n"
+        } else {
+            b"AUTH PLAIN AGZpeHR1cmUtdXNlcgBmaXh0dXJlLXBhc3M=\r\n"
+        };
+        assert!(read_line(&mut tls).await == expected_auth);
+        let recipient = if vps { VPS_RECIPIENT } else { RECIPIENT };
         if matches!(mode, Mode::AuthRefused) {
             say(&mut tls, b"535 Authentication refused\r\n").await;
             let final_read = tls.read(&mut [0]).await;
@@ -408,7 +416,7 @@ mod tests {
         say(&mut tls, b"235 Authentication accepted\r\n").await;
         assert!(read_line(&mut tls).await == b"MAIL FROM:<noreply@bapx.in>\r\n");
         say(&mut tls, b"250 Sender accepted\r\n").await;
-        assert!(read_line(&mut tls).await == b"RCPT TO:<member@example.test>\r\n");
+        assert!(read_line(&mut tls).await == format!("RCPT TO:<{recipient}>\r\n").as_bytes());
         say(&mut tls, b"250 Recipient accepted\r\n").await;
         assert!(read_line(&mut tls).await == b"DATA\r\n");
         say(&mut tls, b"354 End with dot\r\n").await;
@@ -435,7 +443,7 @@ mod tests {
         let from = mailbox("From: ");
         assert!(AsRef::<str>::as_ref(&from.email) == FROM);
         assert!(from.name.as_deref() == Some("bapX Accounts"));
-        assert!(AsRef::<str>::as_ref(&mailbox("To: ").email) == RECIPIENT);
+        assert!(AsRef::<str>::as_ref(&mailbox("To: ").email) == recipient);
         if let Some(capture) = capture {
             let code = body
                 .lines()
@@ -485,7 +493,14 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (observed, receipt) = oneshot::channel();
-        let server = tokio::spawn(fixture(listener, cert.acceptor(), mode, observed, None));
+        let server = tokio::spawn(fixture(
+            listener,
+            cert.acceptor(),
+            mode,
+            observed,
+            None,
+            true,
+        ));
         let sender = SignupSmtpSender::new(
             address,
             host,
@@ -495,7 +510,7 @@ mod tests {
         )
         .unwrap();
         let result =
-            tokio::task::spawn_blocking(move || sender.send_code(RECIPIENT, "", ATTEMPT, CODE))
+            tokio::task::spawn_blocking(move || sender.send_code(VPS_RECIPIENT, "", ATTEMPT, CODE))
                 .await
                 .unwrap();
         assert_eq!(result, expected);
@@ -605,12 +620,18 @@ mod tests {
         let relay_address = relay.local_addr().unwrap();
         let (observed, receipt) = oneshot::channel();
         let (capture, code) = oneshot::channel();
+        let recipient = if relay_account.is_some() {
+            VPS_RECIPIENT
+        } else {
+            RECIPIENT
+        };
         let smtp = tokio::spawn(fixture(
             relay,
             cert.acceptor(),
             mode,
             observed,
             Some(capture),
+            relay_account.is_some(),
         ));
         let signup = super::super::open_staging(
             Arc::clone(&site),
@@ -641,7 +662,7 @@ mod tests {
                 .header(header::ORIGIN, APEX_ORIGIN)
         };
         let begin = post("signup/code/request")
-            .json(&json!({"email": RECIPIENT}))
+            .json(&json!({"email": recipient}))
             .send()
             .await
             .unwrap();
@@ -681,7 +702,7 @@ mod tests {
             post("signup/code/finish")
                 .header(header::COOKIE, &cookie)
                 .json(&json!({
-                    "email": RECIPIENT, "flow": flow, "code": code, "password": PASSWORD
+                    "email": recipient, "flow": flow, "code": code, "password": PASSWORD
                 }))
         };
         let finished = finish().send().await.unwrap();
@@ -690,7 +711,7 @@ mod tests {
             let member: Value = finished.json().await.unwrap();
             assert_eq!(
                 member,
-                json!({"id": member["id"], "identifier": RECIPIENT, "role": "member"})
+                json!({"id": member["id"], "identifier": recipient, "role": "member"})
             );
         } else {
             assert_eq!(finished.status(), StatusCode::BAD_REQUEST);
@@ -700,7 +721,7 @@ mod tests {
             StatusCode::BAD_REQUEST
         );
         let login = post("sign-in")
-            .json(&json!({"identifier": RECIPIENT, "password": PASSWORD}))
+            .json(&json!({"identifier": recipient, "password": PASSWORD}))
             .send()
             .await
             .unwrap();
