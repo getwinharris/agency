@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { page } from "../pages.ts";
@@ -24,7 +25,7 @@ function layout(body: string, current: string) {
 </div>`;
 }
 
-function home() {
+function home(indexVersion: string) {
   return page({
     title: "Documentation | bapX Agents",
     description: "Find help for your bapX account, hosted websites, native agents and private Core.",
@@ -36,7 +37,7 @@ function home() {
   <p>See the <a href="/release-notes/">release changelog</a> for verified web releases and desktop download availability.</p>
   <section id="guide-search" aria-label="Guide search">
     <p id="guide-search-fallback">Guide search is unavailable. Choose a guide from the documentation menu.</p>
-    <div id="guide-search-controls" hidden>
+    <div id="guide-search-controls" data-index="/guide-index.json?v=${indexVersion}" hidden>
       <label for="guide-query">Search the guides</label>
       <input type="search" id="guide-query" maxlength="160" autocomplete="off" placeholder="Try Websites, DNS or mailboxes">
       <p id="search-status" role="status"></p>
@@ -110,9 +111,11 @@ export async function docsPages(repositoryRoot: string) {
       guide: label, title, url: `/${slug}/#${id}`, text,
     })) };
   }));
+  const index = JSON.stringify(articles.flatMap(article => article.sections));
+  const indexVersion = createHash("sha256").update(index).digest("hex");
   return {
-    "docs/index.html": home(),
-    "docs/guide-index.json": JSON.stringify(articles.flatMap(article => article.sections)),
+    "docs/index.html": home(indexVersion),
+    "docs/guide-index.json": index,
     ...Object.fromEntries(articles.map(article => [article.file, article.markup])),
   };
 }

@@ -193,11 +193,19 @@ await page.goto(docs + "/#guide-search");
 await expectUrl(docs + "/#guide-search");
 const search = page.getByRole("searchbox", { name: "Search the guides" });
 await search.waitFor({ state: "visible" });
+const indexVersionMatches = await page.evaluate(async () => {
+  const url = new URL(document.querySelector("#guide-search-controls").dataset.index, location.href);
+  const data = await (await fetch(url)).arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const version = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  return url.origin === location.origin && url.pathname === "/guide-index.json" && url.searchParams.get("v") === version;
+});
+assert.ok(indexVersionMatches, "The landing page must reference its published search index version");
 // Hold one index request until the browser aborts it. The next query should retry.
 await page.evaluate(() => {
   const originalFetch = window.fetch;
   window.fetch = (resource, options) => {
-    if (resource !== "/guide-index.json") return originalFetch(resource, options);
+    if (new URL(resource, location.href).pathname !== "/guide-index.json") return originalFetch(resource, options);
     window.fetch = originalFetch;
     return new Promise((_, reject) => options.signal?.addEventListener("abort",
       () => reject(options.signal.reason), { once: true }));

@@ -1,10 +1,11 @@
 const search = document.querySelector("#guide-query");
 const results = document.querySelector("#search-results");
 const status = document.querySelector("#search-status");
+const controls = document.querySelector("#guide-search-controls");
 let index;
 
 async function loadSections() {
-  const response = await fetch("/guide-index.json", { signal: AbortSignal.timeout(5000) });
+  const response = await fetch(controls.dataset.index, { cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("Guide index unavailable");
   return response.json();
 }
@@ -48,7 +49,7 @@ async function showMatches() {
   }
 }
 
-document.querySelector("#guide-search-controls").hidden = false;
+controls.hidden = false;
 document.querySelector("#guide-search-fallback").hidden = true;
 search.addEventListener("input", showMatches);
 if (location.hash === "#guide-search") search.focus();
