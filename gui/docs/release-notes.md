@@ -231,6 +231,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- The signed-in operator’s Websites panel shows the hosting pilot’s selected release. Public browser acceptance is pending. [Hosting pilot](https://github.com/getwinharris/agency/issues/121)
+
 - **Local project doctor.** The source CLI adds a read-only JSON diagnostic
   for the current Git checkout and its local project inventory. It does not
   diagnose managed projects or enable hosting, CRM or domain access.

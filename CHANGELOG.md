@@ -4,9 +4,13 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.
+
 - Update planned Smart, Pro and Max monthly Cloud pricing and mailbox allowances. Paid checkout remains pending.
 
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
+
+- Add a controlled-inbox staging mode for the bapX VPS SMTP relay. Public email-code signup remains disabled.
 
 - Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.
 
