@@ -40,7 +40,8 @@ impl Profile {
     }
 }
 
-fn member(accounts: &Accounts, headers: &HeaderMap) -> Result<Principal, Failure> {
+fn member(site: &Site, headers: &HeaderMap) -> Result<Principal, Failure> {
+    let accounts = site.accounts.as_ref().ok_or(UNAVAILABLE)?;
     let principal = accounts.principal(headers).ok_or(SIGN_IN)?;
     if principal.role != Role::Member {
         return Err(FORBIDDEN);
@@ -59,8 +60,8 @@ pub(super) async fn get(
     State(site): State<Arc<Site>>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, Failure> {
+    let principal = member(&site, &headers)?;
     work(site, move |_, accounts| {
-        let principal = member(accounts, &headers)?;
         let profile: Option<Profile> = match admin_store::read_json(&path(accounts, &principal)) {
             Ok(profile) => Some(profile),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -76,17 +77,17 @@ pub(super) async fn save(
     headers: HeaderMap,
     input: Result<Json<Input>, JsonRejection>,
 ) -> Result<Json<Profile>, Failure> {
+    let principal = member(&site, &headers)?;
+    let input = body(input)?;
+    // A previous tab can still show the account that was signed out.
+    if input.account_id != principal.id {
+        return Err(Failure(
+            StatusCode::CONFLICT,
+            "Your signed-in account changed. Refresh this page before saving.",
+        ));
+    }
+    let profile = Profile::validated(&input.organization_name, &input.business_details)?;
     work(site, move |_, accounts| {
-        let principal = member(accounts, &headers)?;
-        let input = body(input)?;
-        // A previous tab can still show the account that was signed out.
-        if input.account_id != principal.id {
-            return Err(Failure(
-                StatusCode::CONFLICT,
-                "Your signed-in account changed. Refresh this page before saving.",
-            ));
-        }
-        let profile = Profile::validated(&input.organization_name, &input.business_details)?;
         admin_store::write_json(&path(accounts, &principal), &profile).map_err(|_| UNAVAILABLE)?;
         Ok(Json(profile))
     })

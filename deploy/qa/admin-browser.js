@@ -186,7 +186,20 @@ await page.getByRole("button", { name: "Save business profile" }).click();
 await text("#profile-status", "Business profile saved.");
 assert.deepEqual((await api("/api/auth/business-profile", 200)).profile, { organizationName, businessDetails });
 await api("/api/auth/business-profile", 409, { accountId: "different-account", organizationName, businessDetails });
-await api("/api/auth/business-profile", 400, { accountId: profile.accountId, organizationName: " ", businessDetails });
+for (const fields of [
+  { organizationName: " " },
+  { businessDetails: "" },
+  { organizationName: "x".repeat(101) },
+  { businessDetails: "x".repeat(241) },
+  { organizationName: "Broken\nname" },
+  { businessDetails: "bad\0control" },
+]) {
+  await api("/api/auth/business-profile", 400, {
+    accountId: profile.accountId, organizationName, businessDetails, ...fields,
+  });
+}
+await api("/api/auth/business-profile", 422, { accountId: profile.accountId, organizationName, businessDetails, role: "operator" });
+assert.deepEqual((await api("/api/auth/business-profile", 200)).profile, { organizationName, businessDetails });
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 assert.equal(await page.locator("#admin-workspace").isVisible(), false);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
