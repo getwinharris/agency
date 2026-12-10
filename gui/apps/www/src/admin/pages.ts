@@ -52,10 +52,14 @@ export function adminWorkspace(embedded = false) {
         <header class="page-heading"><h1 id="websites-title">Websites</h1>
           <button type="button" class="control" id="reload-websites">Refresh</button></header>
         <p class="notice" id="websites-status" role="status"></p>
-        <dl class="metrics" id="website-release" hidden>
-          <div><dt>Assigned hostname</dt><dd id="website-hostname"></dd></div>
-          <div><dt>Selected release</dt><dd id="website-revision"></dd></div>
-        </dl>
+        <div id="website-release" hidden>
+          <dl class="metrics">
+            <div><dt>Assigned hostname</dt><dd id="website-hostname"></dd></div>
+            <div><dt>Selected release</dt><dd id="website-revision"></dd></div>
+          </dl>
+          <a id="open-published-site" href="https://sandbox-check.app.bapx.in/" target="_blank" rel="noopener noreferrer"
+             aria-label="Open published site (opens in a new tab)" hidden>Open published site <span aria-hidden="true">↗</span></a>
+        </div>
       </section>` : ""}
       <section id="inbox" class="workspace" aria-labelledby="inbox-title" hidden>
         <header class="page-heading">
