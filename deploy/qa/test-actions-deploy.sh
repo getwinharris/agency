@@ -31,6 +31,7 @@ check() {
 export CLIENT_LOG='' REMOTE_ERROR='' SSH_STATUS=255 BAPX_ALLOW_CONNECT_RETRY=true
 check 0 '' SSH_STATUS=0
 check 0 retry_connect=true CLIENT_LOG="$timeout_message"
+check 0 retry_connect=true VPS_SSH_HOST=FiXtUrE.InVaLiD CLIENT_LOG="$timeout_message"
 check 255 '' CLIENT_LOG="$timeout_message" BAPX_ALLOW_CONNECT_RETRY=false
 check 255 '' CLIENT_LOG='Host key verification failed.'
 check 255 '' CLIENT_LOG='Permission denied (publickey).'

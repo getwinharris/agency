@@ -13,6 +13,8 @@ if [[ ! $VPS_SSH_HOST =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ ||
   exit 1
 fi
 
+host=${VPS_SSH_HOST,,}
+
 umask 077
 ssh_dir=$(mktemp -d "$RUNNER_TEMP/agency-web-ssh.XXXXXXXX")
 trap 'rm -rf -- "$ssh_dir"' EXIT
@@ -26,7 +28,7 @@ LC_ALL=C ssh -E "$ssh_dir/client.log" -F /dev/null -nT -i "$ssh_dir/key" \
   -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
   -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
   -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 \
-  -- "bapx-web-deploy@$VPS_SSH_HOST" \
+  -- "bapx-web-deploy@$host" \
   "deploy-web $GITHUB_SHA $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" || status=$?
 # Only the local OpenSSH diagnostic can authorize a second runner. Remote stderr
 # remains separate, including when the forced command itself returns 255.
@@ -36,7 +38,7 @@ fi
 if [[ $status == 255 && ${BAPX_ALLOW_CONNECT_RETRY:-} == 'true' &&
       -f $ssh_dir/client.log ]]; then
   diagnostic=$(tr -d '\r' < "$ssh_dir/client.log")
-  if [[ $diagnostic == "ssh: connect to host $VPS_SSH_HOST port 22: Connection timed out" ]]; then
+  if [[ $diagnostic == "ssh: connect to host $host port 22: Connection timed out" ]]; then
     echo 'retry_connect=true' >> "$GITHUB_OUTPUT"
     echo 'Initial TCP connection timed out. Scheduling one fresh runner.'
     exit 0
