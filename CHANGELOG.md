@@ -6,6 +6,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Add an operator-issued, revocable site connection for reading one project’s selected publication with an MCP client.
 
+- Open the published hosting pilot from the signed-in operator’s Websites panel.
+
 - Retry a timed-out initial production SSH connection once on a fresh GitHub Actions runner.
 
 - Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.

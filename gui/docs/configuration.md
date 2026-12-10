@@ -673,6 +673,11 @@ register the endpoint:
 codex mcp add bapx-site --url https://bapx.in/mcp --bearer-token-env-var BAPX_SITE_TOKEN
 ```
 
+Claude Code 2.1.341 also connected in isolated testing with a dedicated bearer.
+Check the server with `claude mcp list` after registering it through your
+client's approved secret configuration. Hosted Claude OAuth and model execution
+were outside that test.
+
 Clients supporting Streamable HTTP and a bearer header can call
 `bapx_site_status` with empty arguments. It returns the assigned hostname
 and the revision selected in the publication store. Confirm public DNS, TLS
