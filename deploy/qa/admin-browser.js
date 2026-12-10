@@ -19,6 +19,7 @@ const apex = "https://bapx.in";
 const legacy = "https://admin.bapx.in";
 const mediahub = "https://mediahub.bapx.in";
 const app = "https://app.bapx.in";
+const docs = "https://docs.bapx.in";
 const widths = {
   desktop: { width: 1440, height: 1000 },
   phone: { width: 390, height: 844 },
@@ -75,7 +76,7 @@ async function signIn(identity, password, legacyLogin = false) {
 }
 
 await taskSpaces.useOrCreate("Admin staging operator");
-for (const origin of [apex, legacy, mediahub, app]) await proveStage(origin);
+for (const origin of [apex, legacy, mediahub, app, docs]) await proveStage(origin);
 assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport);
 
 await open(app + "/");
@@ -172,6 +173,19 @@ await expectUrl(apex + "/account/");
 await text("#account-identifier", member);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
+
+await page.getByRole("link", { name: "Search bapX help" }).click();
+await expectUrl(docs + "/#guide-search");
+const search = page.getByRole("searchbox", { name: "Search the guides" });
+await search.fill("no-such-guide-qa");
+await text("#search-status", "No matching sections.");
+await search.fill("custom DNS");
+const domainResult = page.getByRole("link", { name: "Cloud hosting help · Connect a custom domain", exact: true });
+await domainResult.waitFor({ state: "visible" });
+await domainResult.click();
+await expectUrl(docs + "/cloud-hosting/#connect-a-custom-domain");
+assert.ok(await page.getByRole("heading", { name: "Connect a custom domain" }).isVisible());
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 
 await taskSpaces.useOrCreate("Admin staging operator");
 await open(apex + "/account/");

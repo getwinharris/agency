@@ -22,7 +22,7 @@ disposable container, account state, profiles and keys.
 
 The browser checks the App entry and shared sign-in, operator Admin in the
 account window, receipt and update of a synthetic MediaHub brief, draft and
-published copy, invitation totals, redemption and reuse rejection, member sign-in with an unknown return URL, and continued access at
+published copy, invitation totals, redemption and reuse rejection, member sign-in with an unknown return URL, member access to searchable hosting help on Docs, and continued access at
 the separate legacy Admin host. Separate guest and ordinary member sessions
 check hidden Admin controls, HTTP 401 and HTTP 403, and persistence of the
 operator's edits after denied member requests.

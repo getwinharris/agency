@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
+
 - Retry a timed-out initial production SSH connection once on a fresh GitHub Actions runner.
 
 - Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.

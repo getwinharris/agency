@@ -12,7 +12,7 @@ if (process.argv.length !== 4 || !image || image.startsWith("-") || !/^[a-f0-9]{
   throw new Error("Usage: node deploy/qa/admin-staging.mjs <local web image> <full source SHA>");
 }
 
-const hosts = ["bapx.in", "admin.bapx.in", "mediahub.bapx.in", "app.bapx.in"];
+const hosts = ["bapx.in", "admin.bapx.in", "mediahub.bapx.in", "app.bapx.in", "docs.bapx.in"];
 const operator = "staging-operator";
 const stage = mkdtempSync(join(tmpdir(), "bapx-admin-stage-"));
 const container = "bapx-admin-qa-" + randomBytes(6).toString("hex");

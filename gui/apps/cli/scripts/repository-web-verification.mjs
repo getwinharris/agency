@@ -20,6 +20,7 @@ const guides = {
   "build-from-source": [],
   "desktop-packaging": ["<table>"],
   "private-core": ['id="1-install-tools-and-build"', '<pre tabindex="0"><code'],
+  "cloud-hosting": ['id="inspect-a-hosted-website"', 'href="https://app.bapx.in/"'],
   "project-skills": ['id="install-an-agency-skill-in-native-agents"'],
   "release-notes": [">Verified web deployments</h2>", ">Pending</h2>", />Served SHA <code>[a-f0-9]{40}<\/code><\/li>/],
 };
@@ -140,6 +141,8 @@ async function verifyWeb(origin, revision) {
     await page("bapx.in", `/brand/agents/${icon}.svg`, ["<svg"]);
   }
   await page("docs.bapx.in", "/", ["bapX Agents documentation", '<a href="/release-notes/">release changelog</a>']);
+  await page("docs.bapx.in", "/guide-search.js", ["#guide-search"]);
+  await page("docs.bapx.in", "/guide-index.json", ['"/cloud-hosting/#connect-a-custom-domain"']);
   for (const [slug, markers] of Object.entries(guides)) await page("docs.bapx.in", `/${slug}/`, markers);
   if (!(await page("docs.bapx.in", "/docs.css")).length) throw new Error("docs.bapx.in/docs.css: empty stylesheet.");
   await page("mediahub.bapx.in", "/clients/nebo-lifestyle-clinic/", [/Nebo Lifestyle Clinic/i]);

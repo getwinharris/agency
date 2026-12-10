@@ -6,6 +6,7 @@ import { escapeHtml, renderMarkdown, repositoryLink } from "./markdown.ts";
 const origin = "https://docs.bapx.in";
 const repository = "https://github.com/getwinharris/agency";
 const guides = [
+  { slug: "cloud-hosting", label: "Cloud hosting help", source: "gui/docs/cloud-hosting.md" },
   { slug: "build-from-source", label: "Build from source", source: "gui/README.md" },
   { slug: "desktop-packaging", label: "Desktop packaging", source: "gui/apps/desktop/README.md" },
   { slug: "private-core", label: "Private Core", source: "core/docs/setup.md" },
@@ -26,13 +27,23 @@ function layout(body: string, current: string) {
 function home() {
   return page({
     title: "Documentation | bapX Agents",
-    description: "Build bapX Agents on macOS, Windows, or Linux and connect it to a private Linux Core.",
+    description: "Find help for your bapX account, hosted websites, native agents and private Core.",
     canonical: `${origin}/`,
     surface: "Docs",
     body: layout(`
   <h1>bapX Agents documentation</h1>
-  <p>bapX Agents is a fork of Cloudroom. The desktop app runs native coding agents and can connect to a private Linux Core.</p>
+  <p>Find help for your bapX account and hosted websites, or set up native coding agents on a private Linux Core.</p>
   <p>See the <a href="/release-notes/">release changelog</a> for verified web releases and desktop download availability.</p>
+  <section aria-label="Guide search">
+    <div id="guide-search-controls" hidden>
+      <label for="guide-search">Search the guides</label>
+      <input type="search" id="guide-search" maxlength="160" autocomplete="off" placeholder="Try Websites, DNS or mailboxes">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>
+    <p><a href="/cloud-hosting/">Cloud hosting help</a></p>
+    <script type="module" src="/guide-search.js"></script>
+  </section>
   <section id="mac">
     <h2>Build the Mac app</h2>
     <p>Build from source on Apple Silicon with macOS 13 or later. The first signed bapX download will be announced in Agency releases.</p>
@@ -94,7 +105,13 @@ export async function docsPages(repositoryRoot: string) {
   <article class="docs-article">${html}</article>
   <p class="docs-source"><a href="${repository}/blob/main/${source}${sourceAnchor}">View Markdown on GitHub</a></p>`, slug),
     });
-    return [`docs/${slug}/index.html`, markup];
+    return { file: `docs/${slug}/index.html`, markup, sections: headings.map(({ id, title, text }) => ({
+      guide: label, title, url: `/${slug}/#${id}`, text,
+    })) };
   }));
-  return { "docs/index.html": home(), ...Object.fromEntries(articles) };
+  return {
+    "docs/index.html": home(),
+    "docs/guide-index.json": JSON.stringify(articles.flatMap(article => article.sections)),
+    ...Object.fromEntries(articles.map(article => [article.file, article.markup])),
+  };
 }

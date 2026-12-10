@@ -36,6 +36,9 @@ routes.set("docs.bapx.in/", [200, 'bapX Agents documentation <a href="/release-n
 routes.set("docs.bapx.in/build-from-source/", [200, "Source guide"]);
 routes.set("docs.bapx.in/desktop-packaging/", [200, "<table>"]);
 routes.set("docs.bapx.in/private-core/", [200, '<h2 id="1-install-tools-and-build">Install</h2><pre tabindex="0"><code>cargo</code></pre>']);
+routes.set("docs.bapx.in/guide-search.js", [200, 'document.querySelector("#guide-search")']);
+routes.set("docs.bapx.in/guide-index.json", [200, '[{"url":"/cloud-hosting/#connect-a-custom-domain"}]']);
+routes.set("docs.bapx.in/cloud-hosting/", [200, '<h2 id="inspect-a-hosted-website">Inspect a hosted website</h2><a href="https://app.bapx.in/">App</a>']);
 routes.set("docs.bapx.in/project-skills/", [200, '<h2 id="install-an-agency-skill-in-native-agents">Install</h2>']);
 routes.set("docs.bapx.in/release-notes/", [200, `<h2>Verified web deployments</h2><li>Served SHA <code>${revision}</code></li><h2>Pending</h2>`]);
 routes.set("docs.bapx.in/docs.css", [200, "body {}"]);

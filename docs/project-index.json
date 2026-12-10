@@ -104,6 +104,10 @@
         "source": "gui/README.md"
       },
       {
+        "slug": "cloud-hosting",
+        "source": "gui/docs/cloud-hosting.md"
+      },
+      {
         "slug": "desktop-packaging",
         "source": "gui/apps/desktop/README.md"
       },
