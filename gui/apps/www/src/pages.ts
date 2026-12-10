@@ -1,7 +1,7 @@
 import { brandLockup, brandStylesheet, faviconLinks } from "./brand.ts";
 import { landingFaq, landingHero, runModes } from "./landing.ts";
 import { sessionWalkthrough } from "./walkthrough.ts";
-import { signInUrl } from "./auth/pages.ts";
+import { signInUrl, signupUrl } from "./auth/pages.ts";
 
 const website = "https://bapx.in";
 const docs = "https://docs.bapx.in";
@@ -16,6 +16,7 @@ const landingLinks = [
   ["Docs", `${docs}/`],
   ["Media Hub", mediaHub],
   ["Sign in", signInUrl],
+  ["Create account", signupUrl],
 ];
 
 const projectPaths = [
@@ -120,7 +121,7 @@ ${surface === "Docs" ? '  <link rel="stylesheet" href="/docs.css">\n' : ""}</hea
     <a href="${docs}/"${surface === "Docs" ? ' aria-current="page"' : ""}>Docs</a>
     <a href="${mediaHub}">MediaHub</a>
     <a href="${source}">GitHub <span class="arrow" aria-hidden="true"></span></a>
-    <a href="${signInUrl}">Sign in</a>
+    <a href="${signInUrl}">Sign in</a><a href="${signupUrl}">Create account</a>
   </nav>`}
 </header>
 ${body}
