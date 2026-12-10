@@ -344,22 +344,34 @@ async fn run_job(
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct BusinessId<'a>(pub &'a str);
+#[derive(Clone, Copy)]
+pub struct ProjectId<'a>(pub &'a str);
+#[derive(Clone, Copy)]
+pub struct ApplicationId<'a>(pub &'a str);
+
+#[derive(Clone, Copy)]
+pub struct InferenceRequest<'a> {
+    pub business: BusinessId<'a>,
+    pub project: ProjectId<'a>,
+    pub application: ApplicationId<'a>,
+    pub key: &'a str,
+    pub harness: &'a str,
+    pub model: &'a str,
+}
+
 /// Check a private application grant before reserving project budget. The caller
 /// must reserve cost atomically and verify provider availability before dispatch.
 pub fn inference_budget_limit(
     policy_file: &Path,
-    business: &str,
-    project: &str,
-    application: &str,
-    key: &str,
-    harness: &str,
-    model: &str,
+    request: InferenceRequest<'_>,
 ) -> io::Result<Option<u64>> {
     let policy = Policy::read(policy_file)?;
     let Some(scope) = policy
         .businesses
-        .get(business)
-        .and_then(|business| business.projects.get(project))
+        .get(request.business.0)
+        .and_then(|business| business.projects.get(request.project.0))
         .and_then(|project| project.inference.as_ref())
         .filter(|scope| scope.entitled && scope.budget_microusd > 0)
     else {
@@ -367,12 +379,12 @@ pub fn inference_budget_limit(
     };
     Ok(scope
         .applications
-        .get(application)
+        .get(request.application.0)
         .filter(|grant| {
-            is_digest(key)
-                && grant.harness == harness
-                && grant.model == model
-                && crate::api::same_token(&grant.key_sha256, &hash(key.as_bytes()))
+            is_digest(request.key)
+                && grant.harness == request.harness
+                && grant.model == request.model
+                && crate::api::same_token(&grant.key_sha256, &hash(request.key.as_bytes()))
         })
         .map(|_| scope.budget_microusd))
 }
@@ -452,37 +464,51 @@ mod inference_tests {
             "settings":{"installation":"fixture","listen":"127.0.0.1:8123","image":format!("sha256:{}", "1".repeat(64)),"docker_socket":"/unused"},
             "accounts":{}, "businesses":{"tenant":{"members":[],"projects":{"demo":{"members":[]}}}}
         });
-        let check = |tenant, project, app, key: &str, harness, model| {
-            inference_budget_limit(path, tenant, project, app, key, harness, model).unwrap()
+        let request = InferenceRequest {
+            business: BusinessId("tenant"),
+            project: ProjectId("demo"),
+            application: ApplicationId("worker"),
+            key: &key,
+            harness: "opencode",
+            model: "fixture",
         };
-        let allowed = || check("tenant", "demo", "worker", &key, "opencode", "fixture");
+        let check = |request| inference_budget_limit(path, request).unwrap();
         file.write_all(&serde_json::to_vec(&policy).unwrap())
             .unwrap();
-        assert_eq!(allowed(), None);
+        assert_eq!(check(request), None);
         let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
         *scope = json!({"entitled":true,"budget_microusd":100,"applications":{"worker":{"key_sha256":"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb","harness":"opencode","model":"fixture"}}});
         std::fs::write(path, policy.to_string()).unwrap();
-        assert_eq!(allowed(), Some(100));
-        for args in [
-            ("other", "demo", "worker", "opencode", "fixture"),
-            ("tenant", "other", "worker", "opencode", "fixture"),
-            ("tenant", "demo", "other", "opencode", "fixture"),
-            ("tenant", "demo", "worker", "other", "fixture"),
-            ("tenant", "demo", "worker", "opencode", "other"),
+        assert_eq!(check(request), Some(100));
+        let wrong_key = "b".repeat(64);
+        for denied in [
+            InferenceRequest {
+                business: BusinessId("other"),
+                ..request
+            },
+            InferenceRequest {
+                project: ProjectId("other"),
+                ..request
+            },
+            InferenceRequest {
+                application: ApplicationId("other"),
+                ..request
+            },
+            InferenceRequest {
+                harness: "other",
+                ..request
+            },
+            InferenceRequest {
+                model: "other",
+                ..request
+            },
+            InferenceRequest {
+                key: &wrong_key,
+                ..request
+            },
         ] {
-            assert_eq!(check(args.0, args.1, args.2, &key, args.3, args.4), None);
+            assert_eq!(check(denied), None);
         }
-        assert_eq!(
-            check(
-                "tenant",
-                "demo",
-                "worker",
-                &"b".repeat(64),
-                "opencode",
-                "fixture"
-            ),
-            None
-        );
         for (field, value) in [
             ("entitled", json!(false)),
             ("budget_microusd", json!(0)),
@@ -491,20 +517,16 @@ mod inference_tests {
             let mut denied = policy.clone();
             denied["businesses"]["tenant"]["projects"]["demo"]["inference"][field] = value;
             std::fs::write(path, denied.to_string()).unwrap();
-            assert_eq!(allowed(), None);
+            assert_eq!(check(request), None);
         }
         let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
         scope["applications"]["worker"]["model"] = json!("Módèle public");
         std::fs::write(path, policy.to_string()).unwrap();
         assert_eq!(
-            check(
-                "tenant",
-                "demo",
-                "worker",
-                &key,
-                "opencode",
-                "Módèle public"
-            ),
+            check(InferenceRequest {
+                model: "Módèle public",
+                ..request
+            }),
             Some(100)
         );
 
