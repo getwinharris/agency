@@ -24,6 +24,26 @@ The installed `bapx-cli` command manages agents and their tools. Existing
 `room-cli` invocations still work on supported installations. Use the
 [checkout skills commands](gui/README.md#work-with-repository-skills) to work with tracked Agency skills. [CLI configuration](gui/docs/configuration.md#cloudroom-cli)
 
+## bapX web: available now and coming soon
+
+Start at [bapX App](https://app.bapx.in/). The shared sign-in and account
+pages are live; account creation remains invitation-only. Signed-in members
+can open Account and search Help; operators additionally have Websites
+(published pilot status and link) and Domains (read-only bapX DNS inspection).
+
+[Pricing](https://bapx.in/pricing/) lists the planned monthly Smart (₹500),
+Pro (₹2,000) and Max (₹5,000) Cloud plans. Paid checkout is not open.
+Free is solo and local-only. One paid Cloud subscription is intended to
+include hosting; using your own agent subscription or keys does not grant
+bapX Cloud access. Native distribution is deferred until the web Cloud
+product is ready.
+
+See the [plan coverage and availability guide](https://docs.bapx.in/cloud-hosting/#plans-and-availability)
+for allowances and mailbox eligibility, and the
+[verified release timeline](https://docs.bapx.in/release-notes/) for evidence.
+A staging pass does not enable public email-code signup, customer publishing
+or custom domains.
+
 ## Upstream Cloudroom
 
 The following upstream overview describes the architecture and Cloudroom's
