@@ -266,6 +266,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- **Read-only site connector.** Operator provisioning and client access for one project’s selected publication are pending public release verification. [Client guide](configuration.md#read-a-published-sites-revision-over-mcp) · [Issue #56](https://github.com/getwinharris/agency/issues/56)
+
 - **Local project doctor.** The source CLI adds a read-only JSON diagnostic
   for the current Git checkout and its local project inventory. It does not
   diagnose managed projects or enable hosting, CRM or domain access.
