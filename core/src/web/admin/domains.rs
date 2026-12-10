@@ -120,6 +120,7 @@ mod tests {
         let mut builder =
             TokioResolver::builder_with_config(config, TokioRuntimeProvider::default());
         builder.options_mut().attempts = 1;
+        builder.options_mut().use_hosts_file = ResolveHosts::Never;
         let resolver = builder.build().unwrap();
         let fixture = tokio::spawn(async move {
             let mut buf = [0; 4096];

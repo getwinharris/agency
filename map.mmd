@@ -44,6 +44,7 @@ flowchart TD
     readiness["First-party /healthz · exact release SHA"]
     briefs["MediaHub brief intake · core/src/web/inquiry.rs"]
     adminApi["Admin sign-in and authenticated API · core/src/web/admin.rs"]
+    dnsRecords["Platform DNS records · core/src/web/admin/domains.rs"]
     accountApi["Apex signup, role checks and sign-in · core/src/web/accounts.rs"]
     staticPilot["Published assets · core/src/web/published.rs"]
     webData["Private writable volume · accounts, briefs, notes and published copy"]
@@ -57,6 +58,7 @@ flowchart TD
     webRuntime --> readiness
     webRuntime --> briefs
     webRuntime --> adminApi
+    adminApi -->|"Query configured recursive resolver"| dnsRecords
     webRuntime --> accountApi
     webRuntime --> staticPilot
     briefs -->|"Persist accepted briefs"| webData
