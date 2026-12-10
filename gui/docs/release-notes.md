@@ -297,6 +297,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 - **Member account recovery.** Password reset and sign-in identifier reminders require a verified member email and transactional delivery. Public availability is pending. [Account recovery #191](https://github.com/getwinharris/agency/issues/191)
 
+- **Account navigation.** The landing page, Docs, MediaHub and sign-in link to the shared signup page. Signed-in members can open Account and Help from the header. Operators also have Admin there. Public email signup still requires verified transactional mail.
+
 - **Local project doctor.** The source CLI adds a read-only JSON diagnostic
   for the current Git checkout and its local project inventory. It does not
   diagnose managed projects or enable hosting, CRM or domain access.
