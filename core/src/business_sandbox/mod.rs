@@ -201,7 +201,7 @@ impl Policy {
                         || !id(&grant.harness)
                         || grant.model.is_empty()
                         || grant.model.len() > 256
-                        || !grant.model.bytes().all(|c| c.is_ascii_graphic())
+                        || grant.model.chars().any(char::is_control)
                     {
                         return Err(invalid("invalid or repeated inference application grant"));
                     }
@@ -426,22 +426,34 @@ pub async fn serve(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
 mod inference_tests {
     use super::*;
     use std::io::Write;
+    struct PolicyFixture(PathBuf);
+    impl Drop for PolicyFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
     #[test]
     fn project_inference_is_explicit_scoped_and_revocable() {
         let key = "a".repeat(64);
-        let path = std::env::temp_dir().join(format!("inference-policy-{}", std::process::id()));
+        let nonce = ring::rand::generate::<[u8; 16]>(&ring::rand::SystemRandom::new())
+            .unwrap()
+            .expose();
+        let path = std::env::temp_dir().join(format!("inference-policy-{}", hex(&nonce)));
         let mut file = OpenOptions::new()
             .create_new(true)
             .write(true)
             .mode(0o600)
             .open(&path)
             .unwrap();
+        let fixture = PolicyFixture(path);
+        let path = fixture.0.as_path();
         let mut policy = json!({
             "settings":{"installation":"fixture","listen":"127.0.0.1:8123","image":format!("sha256:{}", "1".repeat(64)),"docker_socket":"/unused"},
             "accounts":{}, "businesses":{"tenant":{"members":[],"projects":{"demo":{"members":[]}}}}
         });
         let check = |tenant, project, app, key: &str, harness, model| {
-            inference_budget_limit(&path, tenant, project, app, key, harness, model).unwrap()
+            inference_budget_limit(path, tenant, project, app, key, harness, model).unwrap()
         };
         let allowed = || check("tenant", "demo", "worker", &key, "opencode", "fixture");
         file.write_all(&serde_json::to_vec(&policy).unwrap())
@@ -449,7 +461,7 @@ mod inference_tests {
         assert_eq!(allowed(), None);
         let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
         *scope = json!({"entitled":true,"budget_microusd":100,"applications":{"worker":{"key_sha256":"ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb","harness":"opencode","model":"fixture"}}});
-        std::fs::write(&path, policy.to_string()).unwrap();
+        std::fs::write(path, policy.to_string()).unwrap();
         assert_eq!(allowed(), Some(100));
         for args in [
             ("other", "demo", "worker", "opencode", "fixture"),
@@ -478,9 +490,34 @@ mod inference_tests {
         ] {
             let mut denied = policy.clone();
             denied["businesses"]["tenant"]["projects"]["demo"]["inference"][field] = value;
-            std::fs::write(&path, denied.to_string()).unwrap();
+            std::fs::write(path, denied.to_string()).unwrap();
             assert_eq!(allowed(), None);
         }
-        std::fs::remove_file(path).unwrap();
+        let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
+        scope["applications"]["worker"]["model"] = json!("Módèle public");
+        std::fs::write(path, policy.to_string()).unwrap();
+        assert_eq!(
+            check(
+                "tenant",
+                "demo",
+                "worker",
+                &key,
+                "opencode",
+                "Módèle public"
+            ),
+            Some(100)
+        );
+
+        for invalid in ["", "control\n", &"m".repeat(257)] {
+            let mut bad = policy.clone();
+            bad["businesses"]["tenant"]["projects"]["demo"]["inference"]["applications"]["worker"]
+                ["model"] = json!(invalid);
+            std::fs::write(path, bad.to_string()).unwrap();
+            assert!(Policy::read(path).is_err());
+        }
+        policy["businesses"]["tenant"]["projects"]["demo"]["inference"]["unsupported"] =
+            json!(true);
+        std::fs::write(path, policy.to_string()).unwrap();
+        assert!(Policy::read(path).is_err());
     }
 }
