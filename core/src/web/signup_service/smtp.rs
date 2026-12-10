@@ -1,5 +1,5 @@
-//! Synthetic loopback SMTP submission for test and explicit staging builds.
-use super::{DeliveryFailed, Sender, hex_char, normalize_email};
+//! Signup SMTP submission for test and explicit staging builds.
+use super::{DeliveryFailed, RelayAccount, Sender, hex_char, normalize_email};
 use lettre::{
     Address, Message,
     message::Mailbox,
@@ -13,44 +13,65 @@ use std::{cell::Cell, net::SocketAddr, time::Duration};
 use tokio::{runtime::Handle, time::timeout};
 
 const RECIPIENT: &str = "member@example.test";
+const RELAY_NAME: &str = "mail.bapx.in";
 const FROM: &str = "noreply@bapx.in";
 const SUBJECT: &str = "Your bapX signup verification code";
 const MAX_DEADLINE: Duration = Duration::from_secs(15);
 
 // Deliberately not Debug: the transport, body, auth and relay replies must
 // never turn into diagnostics. Only a fixed outcome leaves this boundary.
-pub(super) struct LoopbackSmtpSender {
+pub(super) struct SignupSmtpSender {
     relay: SocketAddr,
     tls: TlsParameters,
     credentials: Credentials,
+    recipient: Address,
     deadline: Duration,
 }
 
-impl LoopbackSmtpSender {
+impl SignupSmtpSender {
     pub(super) fn for_catcher(relay: SocketAddr, ca_pem: &[u8]) -> Result<Self, DeliveryFailed> {
+        if !relay.ip().is_loopback() {
+            return Err(DeliveryFailed::Rejected);
+        }
         let root = Certificate::from_pem(ca_pem).map_err(|_| DeliveryFailed::Rejected)?;
         Self::new(
             relay,
             &relay.ip().to_string(),
             Some(root),
-            "fixture-user".to_owned(),
-            "fixture-pass".to_owned(),
+            RelayAccount {
+                recipient: RECIPIENT.to_owned(),
+                username: "fixture-user".to_owned(),
+                password: "fixture-pass".to_owned(),
+            },
             Duration::from_secs(5),
         )
+    }
+
+    pub(super) fn for_vps_relay(
+        relay: SocketAddr,
+        ca_pem: &[u8],
+        account: RelayAccount,
+    ) -> Result<Self, DeliveryFailed> {
+        let root = Certificate::from_pem(ca_pem).map_err(|_| DeliveryFailed::Rejected)?;
+        Self::new(relay, RELAY_NAME, Some(root), account, MAX_DEADLINE)
     }
 
     fn new(
         relay: SocketAddr,
         tls_name: &str,
         root: Option<Certificate>,
-        username: String,
-        password: String,
+        account: RelayAccount,
         deadline: Duration,
     ) -> Result<Self, DeliveryFailed> {
-        if !relay.ip().is_loopback()
-            || relay.port() == 0
+        let RelayAccount {
+            recipient,
+            username,
+            password,
+        } = account;
+        if relay.port() == 0
             || deadline.is_zero()
             || deadline > MAX_DEADLINE
+            || normalize_email(&recipient).as_deref() != Some(recipient.as_str())
             || username.is_empty()
             || username.len() > 1024
             || username.contains('\0')
@@ -70,6 +91,7 @@ impl LoopbackSmtpSender {
             relay,
             tls,
             credentials: Credentials::new(username, password),
+            recipient: recipient.parse().map_err(|_| DeliveryFailed::Rejected)?,
             deadline,
         })
     }
@@ -125,7 +147,7 @@ impl LoopbackSmtpSender {
     }
 }
 
-impl Sender for LoopbackSmtpSender {
+impl Sender for SignupSmtpSender {
     fn send_code(
         &self,
         address: &str,
@@ -133,8 +155,7 @@ impl Sender for LoopbackSmtpSender {
         attempt_id: &str,
         code: &str,
     ) -> Result<(), DeliveryFailed> {
-        if address != RECIPIENT
-            || normalize_email(address).as_deref() != Some(address)
+        if address != AsRef::<str>::as_ref(&self.recipient)
             || code.len() != 6
             || !code.bytes().all(|byte| byte.is_ascii_digit())
             || attempt_id.len() != 32
@@ -142,11 +163,10 @@ impl Sender for LoopbackSmtpSender {
         {
             return Err(DeliveryFailed::Rejected);
         }
-        let recipient: Address = address.parse().map_err(|_| DeliveryFailed::Rejected)?;
         let from: Address = FROM.parse().map_err(|_| DeliveryFailed::Rejected)?;
         let message = Message::builder()
             .from(Mailbox::new(Some("bapX Accounts".into()), from))
-            .to(Mailbox::new(None, recipient))
+            .to(Mailbox::new(None, self.recipient.clone()))
             .subject(SUBJECT)
             .message_id(Some(format!("<signup-{attempt_id}@bapx.in>")))
             .body(format!(
@@ -182,10 +202,22 @@ mod tests {
     const CODE: &str = "123901";
     const READ_CAP: usize = 4096;
 
+    fn fixture_account() -> RelayAccount {
+        RelayAccount {
+            recipient: RECIPIENT.to_owned(),
+            username: "fixture-user".to_owned(),
+            password: "fixture-pass".to_owned(),
+        }
+    }
+
     struct CertFixture(PathBuf);
 
     impl CertFixture {
         fn create() -> Self {
+            Self::with_san("IP:127.0.0.1")
+        }
+
+        fn with_san(subject_alt_name: &str) -> Self {
             let d = Self(std::env::temp_dir().join(format!(
                 "smtp-cert-fixture-{}",
                 hex(&random_bytes::<16>().unwrap()),
@@ -193,7 +225,7 @@ mod tests {
             fs::DirBuilder::new().mode(0o700).create(&d.0).unwrap();
             fs::write(
                 d.0.join("leaf.ext"),
-                "basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
+                format!("basicConstraints=critical,CA:FALSE\nsubjectAltName={subject_alt_name}\nextendedKeyUsage=serverAuth\n"),
             ).unwrap();
             d.openssl(&[
                 "req",
@@ -454,12 +486,11 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let (observed, receipt) = oneshot::channel();
         let server = tokio::spawn(fixture(listener, cert.acceptor(), mode, observed, None));
-        let sender = LoopbackSmtpSender::new(
+        let sender = SignupSmtpSender::new(
             address,
             host,
             cert.client_ca(trusted),
-            "fixture-user".to_owned(),
-            "fixture-pass".to_owned(),
+            fixture_account(),
             Duration::from_secs(1),
         )
         .unwrap();
@@ -539,13 +570,21 @@ mod tests {
         assert!(observed.data);
     }
 
-    async fn exercise_signup_over_smtp(mode: Mode, accepted: bool) {
+    async fn exercise_signup_over_smtp(
+        mode: Mode,
+        accepted: bool,
+        relay_account: Option<RelayAccount>,
+    ) {
         use crate::web::{APEX, APEX_ORIGIN, Site, accounts::Accounts, router_with_accounts};
         use axum::http::{StatusCode, header};
         use serde_json::{Value, json};
 
         const PASSWORD: &str = "fixture-only disposable member password";
-        let cert = CertFixture::create();
+        let cert = if relay_account.is_some() {
+            CertFixture::with_san("DNS:mail.bapx.in")
+        } else {
+            CertFixture::create()
+        };
         let root = cert.0.join("site");
         let data = cert.0.join("data");
         for page in [
@@ -577,6 +616,7 @@ mod tests {
             Arc::clone(&site),
             relay_address,
             &fs::read(cert.0.join("ca.pem")).unwrap(),
+            relay_account,
         )
         .unwrap();
         let routes = super::super::super::signup_routes(Some(Arc::clone(&signup)));
@@ -686,13 +726,18 @@ mod tests {
 
     #[tokio::test]
     async fn an_accepted_smtp_code_creates_one_disposable_member_via_http() {
-        exercise_signup_over_smtp(Mode::Accept, true).await;
+        exercise_signup_over_smtp(Mode::Accept, true, None).await;
+    }
+
+    #[tokio::test]
+    async fn vps_relay_mode_authenticates_the_bapx_mail_name_and_creates_only_a_member() {
+        exercise_signup_over_smtp(Mode::Accept, true, Some(fixture_account())).await;
     }
 
     #[tokio::test]
     async fn caught_smtp_bytes_without_acceptance_are_not_registration_proof() {
-        exercise_signup_over_smtp(Mode::DataRefused, false).await;
-        exercise_signup_over_smtp(Mode::LostDataAck, false).await;
+        exercise_signup_over_smtp(Mode::DataRefused, false, None).await;
+        exercise_signup_over_smtp(Mode::LostDataAck, false, None).await;
     }
 
     #[test]
@@ -700,15 +745,31 @@ mod tests {
         let cert = CertFixture::create();
         let external: SocketAddr = "192.0.2.1:587".parse().unwrap();
         assert!(
-            LoopbackSmtpSender::new(
-                external,
-                "127.0.0.1",
-                cert.client_ca(true),
-                "fixture-user".to_owned(),
-                "fixture-pass".to_owned(),
-                Duration::from_secs(1),
-            )
-            .is_err()
+            SignupSmtpSender::for_catcher(external, &fs::read(cert.0.join("ca.pem")).unwrap(),)
+                .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn vps_relay_mode_rejects_any_mailbox_outside_the_controlled_inbox() {
+        let cert = CertFixture::create();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let sender = SignupSmtpSender::for_vps_relay(
+            listener.local_addr().unwrap(),
+            &fs::read(cert.0.join("ca.pem")).unwrap(),
+            fixture_account(),
+        )
+        .unwrap();
+        let send = tokio::task::spawn_blocking(move || {
+            sender.send_code("other@example.test", "", ATTEMPT, CODE)
+        });
+        let connected = async {
+            timeout(Duration::from_millis(250), listener.accept())
+                .await
+                .is_ok()
+        };
+        let (result, connected) = tokio::join!(send, connected);
+        assert_eq!(result.unwrap(), Err(DeliveryFailed::Rejected));
+        assert!(!connected);
     }
 }

@@ -169,13 +169,31 @@ pub(super) enum DeliveryFailed {
 mod smtp;
 
 #[cfg(any(test, feature = "signup-smtp-staging"))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct RelayAccount {
+    pub recipient: String,
+    pub username: String,
+    pub password: String,
+}
+
+#[cfg(any(test, feature = "signup-smtp-staging"))]
 pub(super) fn open_staging(
     site: Arc<Site>,
     relay: std::net::SocketAddr,
     ca_pem: &[u8],
+    account: Option<RelayAccount>,
 ) -> io::Result<Arc<Signup>> {
-    let sender =
-        smtp::LoopbackSmtpSender::for_catcher(relay, ca_pem).map_err(|_| invalid_store())?;
+    let sender = match account {
+        Some(account) => smtp::SignupSmtpSender::for_vps_relay(relay, ca_pem, account),
+        None => smtp::SignupSmtpSender::for_catcher(relay, ca_pem),
+    }
+    .map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Invalid staging SMTP configuration",
+        )
+    })?;
     let key = random_bytes::<32>().map_err(|_| invalid_store())?;
     Signup::open(
         site,
@@ -1091,6 +1109,49 @@ mod tests {
             .delivery_result(EMAIL, flow, &newer.attempt_id, true)
             .unwrap();
         assert!(store.consume(EMAIL, flow, &newer.code).unwrap());
+    }
+
+    #[test]
+    fn hourly_recipient_and_portal_send_caps_hold_after_cooldown() {
+        let fixture = Fixture::new();
+        let _site = fixture.site();
+        let store = ProofStore::open(&fixture.0, [0xa1; 32]).unwrap();
+        let flow = "00112233445566778899aabbccddeeff";
+        let other = "second@example.test";
+        store
+            .transaction(|state, now| {
+                let sent = vec![now - COOLDOWN; ADDRESS_SENDS];
+                state
+                    .recipients
+                    .entry(store.recipient(EMAIL))
+                    .or_default()
+                    .sent = sent.clone();
+                state.sent = sent;
+                Ok(((), true))
+            })
+            .unwrap();
+        assert!(store.stage(EMAIL, flow, u64::MAX).unwrap().is_none());
+        store
+            .transaction(|state, now| {
+                state.sent = vec![now - COOLDOWN; PORTAL_SENDS];
+                Ok(((), true))
+            })
+            .unwrap();
+        assert!(store.stage(other, flow, u64::MAX).unwrap().is_none());
+        store
+            .transaction(|state, now| {
+                state.sent.fill(now - WINDOW);
+                state
+                    .recipients
+                    .get_mut(&store.recipient(EMAIL))
+                    .unwrap()
+                    .sent
+                    .fill(now - WINDOW);
+                Ok(((), true))
+            })
+            .unwrap();
+        assert!(store.stage(EMAIL, flow, u64::MAX).unwrap().is_some());
+        assert!(store.stage(other, flow, u64::MAX).unwrap().is_some());
     }
 
     #[test]
