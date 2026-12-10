@@ -213,6 +213,16 @@ await page.evaluate(() => {
 });
 await search.fill("delayed-index");
 await text("#search-status", "Search is unavailable. Choose a guide from the documentation menu or edit your search to retry.");
+await page.evaluate(() => {
+  const originalFetch = window.fetch;
+  window.fetch = (resource, options) => {
+    if (new URL(resource, location.href).pathname !== "/guide-index.json") return originalFetch(resource, options);
+    window.fetch = originalFetch;
+    return Promise.resolve(new Response("{", { headers: { "Content-Type": "application/json" } }));
+  };
+});
+await search.fill("invalid-index");
+await text("#search-status", "Search is unavailable. Choose a guide from the documentation menu or edit your search to retry.");
 await search.fill("no-such-guide-qa");
 await text("#search-status", "No matching sections.");
 await search.fill("CLOUDROOM_CODEX_MODEL");

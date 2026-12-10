@@ -173,6 +173,10 @@ try {
   gateway = await startGateway(socketPath);
   console.log("Testing Admin on disposable loopback for " + revision + " (" + candidate.Id + ")");
   await verifyBrowser(gateway.address().port, certificateKey);
+  const log = spawnSync("docker", ["logs", container], { encoding: "utf8" });
+  if (log.status !== 0 || !["timeout", "index"].every(kind => log.stderr.includes("docs search index failure: " + kind))) {
+    throw new Error("Docs search failures did not reach the operator log");
+  }
 } finally {
   gateway?.close();
   relay?.kill();
