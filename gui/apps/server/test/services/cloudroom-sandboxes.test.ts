@@ -1484,6 +1484,23 @@ it("does not accept a deferred environment response after the verified session e
   } finally { vendor.mockRestore(); }
 });
 
+it("rejects an MCP refresh when the account changes while loading enabled servers", async () => {
+  const account = { website: "http://127.0.0.1:1", userId: "first", token: "fixture" };
+  let current = account;
+  const directory = new SandboxDirectory(async () => current);
+  const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    current = { ...account, userId: "second" };
+    return Response.json({ variables: [], setup: "", repos: [], mcp: ["fixture"] });
+  });
+  try {
+    await expect(directory.refreshMacMcp()).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(1);
+    vendor.mockResolvedValue(Response.json({ variables: [], setup: "", repos: [], mcp: [] }));
+    await directory.refreshMacMcp();
+    expect(vendor).toHaveBeenCalledTimes(2);
+  } finally { vendor.mockRestore(); }
+});
+
 it("requires an account revision on the local environment settings API", async () => {
   const harness = await createTestAppHarness();
   try {
