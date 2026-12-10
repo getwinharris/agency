@@ -200,7 +200,10 @@ TMPDIR=/var/tmp bash deploy/dynamic-pilot/verify.sh --git main EARLIER_SHA EXPEC
 ```
 
 Use full commit SHAs from `getwinharris/agency`. Both revisions must support
-the starter's password sign-in. The verifier fetches the branch, checks its
+the starter's password sign-in, customer signup, and revision header. Each preview
+proves that the customer receives 403 on Admin and the signed-in owner receives
+200. Cleanup removes the cloned Git repository and extracted build contexts.
+The verifier fetches the branch, checks its
 exact head and the earlier commit's ancestry, then opens the two previews in
 sequence on a loopback-only HTTPS port. Resolve the printed hostname to
 `127.0.0.1` and trust the printed CA for the test. Verify both revisions before

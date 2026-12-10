@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { request } from "node:https";
 import { setTimeout } from "node:timers/promises";
@@ -56,7 +57,7 @@ async function ready() {
     try {
       const health = await send("/healthz");
       if (health.code === 204 && health.headers["x-bapx-fixture-revision"] === expected) {
-        if (phase === "upgrade" || phase === "restart") {
+        if (phase === "preview" || phase === "upgrade" || phase === "restart") {
           assert.equal(health.headers["x-bapx-app-revision"], expected, "Unexpected application revision");
         }
         return;
@@ -140,8 +141,21 @@ assert.equal(signedOut.code, 401);
 assert.equal(signedOut.headers["cache-control"], "no-store");
 
 if (phase === "preview") {
-  assert.equal((await send("/")).code, 200);
-  console.log(`Private HTTPS preview served ${expected}.`);
+  const home = await send("/");
+  assert.equal(home.code, 200);
+  assert.equal(home.headers["x-bapx-fixture-revision"], expected, "Unexpected preview homepage revision");
+
+  const customer = { email: `customer-${randomUUID()}@example.test`, password: randomBytes(24).toString("hex") };
+  assert.equal((await send("/auth/password/signup", { body: customer })).code, 303);
+  client.clear();
+  const signedIn = await send("/auth/password/signin", { body: customer });
+  assert.equal(signedIn.code, 303);
+  secureCookie(signedIn, "session");
+  assert.equal((await send("/admin")).code, 403);
+  client.clear();
+  await signInWithPassword();
+  assert.equal((await send("/admin")).code, 200);
+  console.log(`Private HTTPS preview served ${expected}; customer denied Admin and owner signed in.`);
 } else if (phase === "seed" || phase === "seed-password") {
   if (phase === "seed") await signInWithFixtureEmail();
   else await signInWithPassword();

@@ -57,6 +57,7 @@ cleanup() {
         docker volume rm "$volume" >/dev/null || cleanup_failed=1
     done
     rm -f -- "$work/owner-password" "$work/tls/key.pem" || cleanup_failed=1
+    rm -rf -- "$work/source.git" "$work/source-baseline" "$work/source-candidate" || cleanup_failed=1
     if (( cleanup_failed )); then
         echo 'Could not remove all isolated fixture volumes or credentials.' >&2
         exit 1
