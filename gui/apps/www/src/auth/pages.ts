@@ -96,6 +96,7 @@ export function accountPages(): Record<string, string> {
           <dt>Signed in as</dt>
           <dd id="account-identifier"></dd>
         </dl>
+        <a href="https://docs.bapx.in/#guide-search">Search bapX help</a>
         <a href="https://docs.bapx.in/private-core/">Set up bapX Agents</a>
         <button class="button button-secondary" id="account-sign-out" type="button">Sign out</button>
       </div>`),
