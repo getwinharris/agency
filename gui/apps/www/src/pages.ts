@@ -242,12 +242,31 @@ export function publicPages() {
       <p>No hosted mailboxes, websites, or cloud agents. Free also excludes cloud automations and the Android app.</p>
     </article>
     <article class="download-card">
-      <h2>Basic Cloud</h2>
+      <h2>Smart</h2>
       <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
-      <p><strong>₹500/month</strong> · 5 GB</p>
-      <p>Planned paid Cloud includes storage, agents, automations, teams, and website and app hosting under one subscription. Hosted-site email is planned for eligible paid sites.</p>
-      <p>Paid checkout is not open yet. No free cloud tier or trial.</p>
+      <p><strong>₹500/month</strong></p>
+      <p>1 website · 3 people</p><p>5 GB shared workspace</p><p>1 mailbox with 1 GB</p>
     </article>
+    <article class="download-card">
+      <h2>Pro</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
+      <p><strong>₹2,000/month</strong></p>
+      <p>10 websites · 5 people</p><p>25 GB shared workspace, including 5 GB bonus</p><p>Included mailbox allowance pending</p>
+    </article>
+    <article class="download-card">
+      <h2>Max</h2>
+      <p class="download-pending"><span aria-hidden="true"></span>Coming soon</p>
+      <p><strong>₹5,000/month</strong></p>
+      <p>25 websites · 10 people</p><p>62.5 GB shared workspace, including a 25% bonus</p><p>5 mailboxes with 1 GB each</p>
+    </article>
+  </section>
+  <section class="download-next download-card">
+    <div><h2>Workspace storage and add-ons</h2><p>Your shared workspace holds project and website files, media uploads, and saved exports. Rendering charges, where applicable, are separate.</p><p>Additional shared workspace storage costs ₹100/month per GB. Each additional mailbox costs ₹100/month and has its own login and separate 1 GB of mail storage.</p>
+    <p>Paid checkout is not open yet. No free cloud tier or trial.</p></div>
+  </section>
+  <section class="download-next download-card">
+    <div><h2>Custom Enterprise</h2><p>Discuss a dedicated VM or deployment on your own server.</p></div>
+    <div class="download-next-links"><a href="mailto:${contact}?subject=bapX%20Enterprise%20inquiry">Contact sales</a></div>
   </section>
   <p>Third-party model providers may charge separately. <a href="https://docs.bapx.in/release-notes/#pending">Check release and signup status</a>.</p>
   <div class="download-next-links"><a href="/download/">Download bapX Agents</a><a href="/account/">Open your account</a></div>
