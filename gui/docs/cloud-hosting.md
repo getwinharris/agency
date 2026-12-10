@@ -59,7 +59,9 @@ Free is solo and local-only. It does not include managed cloud storage,
 hosted sites or mail, managed cloud agents or automations, or team workspace
 access. Desktop and Android installers were not part of the web rollout.
 Public checkout, hosted mail, member publishing and custom domains are still
-pending. This table does not promise agent hours, concurrent sessions, active
+pending. Stripe is planned for bapX subscriptions. Razorpay is separate: it is
+a customer-site payment plugin using the customer’s own merchant account,
+not the way to pay for bapX Cloud. This table does not promise agent hours, concurrent sessions, active
 Loops or bandwidth allowances.
 
 ## Connect an agent
