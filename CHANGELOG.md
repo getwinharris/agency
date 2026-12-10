@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Skip native installer builds for web-only changes to the published release notes. Public web still builds and checks the notes.
+
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 
 - Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.

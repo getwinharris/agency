@@ -138,3 +138,15 @@ test("mirrored credential routes keep input and output pulses in their semantic 
     }
   }
 });
+
+test("web release notes are excluded from both native packaging triggers", () => {
+  const workflow = readFileSync(new URL("../../../../.github/workflows/desktop-packages.yml", import.meta.url), "utf8");
+  for (const event of ["pull_request", "push"]) {
+    const trigger = workflow.split(`\n  ${event}:\n`)[1].split(/\n  \w/)[0];
+    const patterns = trigger.split("\n").map(line => line.trim()).filter(line => line.startsWith("- "));
+    const includesGui = patterns.indexOf("- 'gui/**'");
+    assert.ok(includesGui >= 0, `${event} must still build GUI package changes`);
+    assert.ok(patterns.indexOf("- '!gui/docs/release-notes.md'") > includesGui,
+      `${event} must exclude the published web notes after the GUI include`);
+  }
+});

@@ -62,6 +62,9 @@ blocker and the safe fallback used.
   approved version and full source SHA. Keep candidate artifacts private until
   ordinary Gatekeeper, isolated install, and the release workflow checks in the
   [desktop packaging guide](gui/apps/desktop/README.md#build-an-apple-silicon-release-candidate) pass.
+- Public web builds and verifies the published release notes. A change limited
+  to the website and `gui/docs/release-notes.md` skips desktop packaging.
+  Changes to native package inputs still run the platform matrix.
 - For App CI, use the Node version in `gui/.nvmrc`, the pnpm version in
   `gui/package.json`, and the Bun version in the App workflow.
 - Ship portable agent workflows as Agent Skills and callable tool interfaces
