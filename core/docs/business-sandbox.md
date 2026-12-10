@@ -112,3 +112,30 @@ native agent sessions and their terminal and browser interfaces, project disk
 quotas, and customer app publication need production
 integration and verification. Use a dedicated worker with storage limits
 before accepting customer workloads. This pilot is only exposed on loopback.
+
+### Private inference grant policy
+
+Each project may include an optional `inference` entry. The private policy
+reader requires an explicit entitlement, a positive project budget in
+millionths of a US dollar, and an application grant matching the exact model
+and harness. Store the SHA-256 digest of a distinct 64-character lowercase
+hexadecimal bearer key in each grant. The policy file must be private to the
+service user. Deleting a grant takes effect on the next lookup.
+
+```json
+{
+  "entitled": true,
+  "budget_microusd": 1000000,
+  "applications": {
+    "fixture-app": {
+      "key_sha256": "<lowercase SHA-256 digest>",
+      "harness": "opencode",
+      "model": "fixture-model"
+    }
+  }
+}
+```
+
+This primitive returns the configured budget ceiling. A future inference
+handler must verify provider eligibility and reserve project spend atomically
+before dispatch. Chat completion availability remains pending.

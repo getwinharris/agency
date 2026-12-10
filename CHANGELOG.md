@@ -3,6 +3,7 @@
 See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified web deployment timeline and current public availability.
 
 ## Unreleased
+- Add private project inference grant validation for a configured harness, model, and budget. Provider execution remains pending.
 
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 

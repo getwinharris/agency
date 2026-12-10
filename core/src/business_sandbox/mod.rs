@@ -55,6 +55,24 @@ struct Business {
 #[serde(deny_unknown_fields)]
 struct Project {
     members: BTreeSet<String>,
+    #[serde(default)]
+    inference: Option<InferencePolicy>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InferencePolicy {
+    entitled: bool,
+    budget_microusd: u64,
+    applications: BTreeMap<String, InferenceApplication>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InferenceApplication {
+    key_sha256: String,
+    harness: String,
+    model: String,
 }
 
 struct Service {
@@ -163,6 +181,24 @@ impl Policy {
                     .all(|(key, project)| id(key) && known_members(&project.members))
             {
                 return Err(invalid("invalid sandbox business or project membership"));
+            }
+            for policy in business
+                .projects
+                .values()
+                .filter_map(|project| project.inference.as_ref())
+            {
+                for (application, grant) in &policy.applications {
+                    if !id(application)
+                        || !is_digest(&grant.key_sha256)
+                        || !hashes.insert(&grant.key_sha256)
+                        || !id(&grant.harness)
+                        || grant.model.is_empty()
+                        || grant.model.len() > 256
+                        || !grant.model.bytes().all(|c| c.is_ascii_graphic())
+                    {
+                        return Err(invalid("invalid or repeated inference application grant"));
+                    }
+                }
             }
         }
         Ok(())
@@ -294,6 +330,39 @@ async fn run_job(
     }
 }
 
+/// Check a private application grant before reserving project budget. The caller
+/// must reserve cost atomically and verify provider availability before dispatch.
+pub fn inference_budget_limit(
+    policy_file: &Path,
+    business: &str,
+    project: &str,
+    application: &str,
+    key: &str,
+    harness: &str,
+    model: &str,
+) -> io::Result<Option<u64>> {
+    let policy = Policy::read(policy_file)?;
+    let Some(scope) = policy
+        .businesses
+        .get(business)
+        .and_then(|business| business.projects.get(project))
+        .and_then(|project| project.inference.as_ref())
+        .filter(|scope| scope.entitled && scope.budget_microusd > 0)
+    else {
+        return Ok(None);
+    };
+    Ok(scope
+        .applications
+        .get(application)
+        .filter(|grant| {
+            is_digest(key)
+                && grant.harness == harness
+                && grant.model == model
+                && crate::api::same_token(&grant.key_sha256, &hash(key.as_bytes()))
+        })
+        .map(|_| scope.budget_microusd))
+}
+
 pub async fn serve(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let policy_file = std::path::absolute(path)?;
     let Policy { settings, .. } = Policy::read(&policy_file)?;
@@ -337,4 +406,67 @@ pub async fn serve(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // A client may already have disconnected from a still-running job.
     let _drained = jobs.acquire_many(2).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod inference_tests {
+    use super::*;
+    use std::io::Write;
+    #[test]
+    fn project_inference_is_explicit_scoped_and_revocable() {
+        let key = "a".repeat(64);
+        let path = std::env::temp_dir().join(format!("inference-policy-{}", std::process::id()));
+        let mut file = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        let mut policy = json!({
+            "settings":{"installation":"fixture","listen":"127.0.0.1:8123","image":format!("sha256:{}", "1".repeat(64)),"docker_socket":"/unused"},
+            "accounts":{}, "businesses":{"tenant":{"members":[],"projects":{"demo":{"members":[]}}}}
+        });
+        let check = |tenant, project, app, key: &str, harness, model| {
+            inference_budget_limit(&path, tenant, project, app, key, harness, model).unwrap()
+        };
+        let allowed = || check("tenant", "demo", "worker", &key, "opencode", "fixture");
+        file.write_all(&serde_json::to_vec(&policy).unwrap())
+            .unwrap();
+        assert_eq!(allowed(), None);
+        let scope = &mut policy["businesses"]["tenant"]["projects"]["demo"]["inference"];
+        *scope = json!({"entitled":true,"budget_microusd":100,"applications":{"worker":{"key_sha256":hash(key.as_bytes()),"harness":"opencode","model":"fixture"}}});
+        std::fs::write(&path, policy.to_string()).unwrap();
+        assert_eq!(allowed(), Some(100));
+        for args in [
+            ("other", "demo", "worker", "opencode", "fixture"),
+            ("tenant", "other", "worker", "opencode", "fixture"),
+            ("tenant", "demo", "other", "opencode", "fixture"),
+            ("tenant", "demo", "worker", "other", "fixture"),
+            ("tenant", "demo", "worker", "opencode", "other"),
+        ] {
+            assert_eq!(check(args.0, args.1, args.2, &key, args.3, args.4), None);
+        }
+        assert_eq!(
+            check(
+                "tenant",
+                "demo",
+                "worker",
+                &"b".repeat(64),
+                "opencode",
+                "fixture"
+            ),
+            None
+        );
+        for (field, value) in [
+            ("entitled", json!(false)),
+            ("budget_microusd", json!(0)),
+            ("applications", json!({})),
+        ] {
+            let mut denied = policy.clone();
+            denied["businesses"]["tenant"]["projects"]["demo"]["inference"][field] = value;
+            std::fs::write(&path, denied.to_string()).unwrap();
+            assert_eq!(allowed(), None);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 }
