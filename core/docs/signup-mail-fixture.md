@@ -1,8 +1,8 @@
 # Signup SMTP fixture (#141)
 
 Use this staging harness to exercise invitation-free Free account creation
-with a disposable account store. Ordinary `serve-web` still does not mount
-the signup-code routes, even if the staging feature is compiled. Existing
+with a disposable account store. Ordinary `serve-web` keeps account mail disabled unless the operator explicitly
+configures the transactional sender for public accounts. Existing
 invitations and the shared App sign-in use the same account service.
 
 The fixture sender only accepts a literal loopback relay and the single
@@ -118,3 +118,43 @@ Keep public email-code activation off until the mail owner has verified DNS,
 TLS, queue behavior, and real inbox delivery and an independent verifier has
 recorded browser redemption. The loopback catcher verifies SMTP submission
 only.
+
+## Qualify the ordinary web image
+
+The public web image compiles the Rust `account-mail` feature. Without
+`BAPX_ACCOUNT_MAIL_CONFIG_FILE`, the ordinary `bapx-core serve-web` process
+serves invitation signup and keeps email signup and recovery disabled. A
+present but unreadable or invalid configuration prevents startup. The image
+and the standard first-party Compose file contain no mail credentials.
+
+On an isolated instance, mount an operator-provisioned JSON file read-only
+at an absolute path outside the web root and source checkout. Grant the
+web process ownership or read access with owner-only file permissions (0400
+or 0600). Set `BAPX_ACCOUNT_MAIL_CONFIG_FILE` to the path **inside the
+container** and enable the existing account store. Keep the private data
+volume and proof key stable when replacing the container. Save protected
+backups of both. A key mismatch with an initialized ledger stops startup.
+
+| Required field | Value |
+| --- | --- |
+| `relay` | Literal IP and submission port reachable from the web container. |
+| `tls_name` | `mail.bapx.in`, matched against the relay's TLS certificate. |
+| `sender` | `noreply@bapx.in`, the fixed transactional envelope and From address. |
+| `recipient_policy` | `public_accounts`, explicitly authorizing the account service to contact eligible requested addresses. |
+| `username`, `password` | Dedicated credentials authorized for account mail on that relay. |
+| `ca_pem` | One PEM-encoded trusted relay CA certificate. |
+| `proof_key_hex` | 64 hex digits representing a stable cryptographically random 32-byte key. |
+
+The public recipient policy authorizes only templates and recipients selected
+by the account service. It requires an approved transactional relay. It does
+not select the isolated example's one-recipient policy. For qualification,
+use a separate instance, store and relay that can deliver only to the
+controlled inbox. Exercise signup through actual receipt, replace the web
+container, finish registration in the same browser and check that replay
+fails. Then exercise verified-member recovery, recovery after relay refusal,
+and invitation sign-in with the option disabled.
+
+Enabling this configuration on the public deployment would expose the public
+account email routes. Keep that deployment invite-only until the mail owner
+has verified the inbound and outbound domain, working TLS, external recipient
+delivery and an independently observed browser redemption under issue #141.

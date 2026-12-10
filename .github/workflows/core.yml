@@ -36,6 +36,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked --all-targets
           cargo build --locked
+          cargo clippy --locked --features account-mail --bin cloudroom -- -D warnings
           cargo clippy --locked --features signup-smtp-staging --example signup-smtp-staging -- -D warnings
       - name: Disposable business sandbox checks
         run: |

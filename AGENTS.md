@@ -103,6 +103,10 @@ blocker and the safe fallback used.
   operator roles in Rust and keep the session cookie host-only. Preserve the
   existing `admin.bapx.in` operator access during the migration. A separate
   routing change requires live acceptance of the in-window replacement.
+- Public account mail stays off in the standard deployment. The web image
+  accepts an explicit private transactional configuration. Keep controlled
+  inbox tests isolated and qualify the relay, DNS and actual external receipt
+  before changing public availability.
 - Public web runs separately from the native coding Core. Verify that the
   public router exposes no agent execution endpoints.
 

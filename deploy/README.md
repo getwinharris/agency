@@ -246,3 +246,14 @@ bash deploy/app-sample/test.sh agency-app-sample:check "$sha"
 This is a local and PR CI fixture. The first-party Rust image and its release
 workflow remain independent of the sample. A public sample requires a
 separately reviewed deployment that meets the repository runtime policy.
+
+### Transactional account mail
+
+The ordinary web image supports a private, explicit transactional sender.
+The standard first-party Compose deployment keeps the sender disabled.
+For an isolated production-format test use a read-only secret mount, a
+separate private account volume and a relay limited to a controlled inbox.
+The [account mail configuration and restart test](../core/docs/signup-mail-fixture.md#qualify-the-ordinary-web-image)
+define the file schema and acceptance checks. Review the public mail domain,
+secret mount and actual external delivery under #141 before activating it
+on the first-party sites.

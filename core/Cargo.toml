@@ -7,9 +7,10 @@ license = "Apache-2.0"
 publish = false
 
 [features]
-# Explicitly opt in to the separate loopback staging example. Production
-# serve-web never constructs the sender even if this feature is built.
-signup-smtp-staging = ["dep:lettre"]
+# The web image includes account mail. Opening it also requires an explicit
+# private account-mail configuration. The isolated staging command is separate.
+account-mail = ["dep:lettre", "dep:rustls-pki-types"]
+signup-smtp-staging = ["account-mail"]
 
 [[example]]
 name = "signup-smtp-staging"
@@ -33,6 +34,7 @@ tokio-stream = "0.1"
 # Already built through axum; named here for preview tunnels (HTTP upgrades).
 hyper = { version = "1", default-features = false }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+rustls-pki-types = { version = "1", optional = true }
 lettre = { version = "=0.11.24", optional = true, default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 
 # File flags for Unix staging account files and Linux site snapshots.
@@ -42,5 +44,6 @@ hickory-resolver = "0.26.4"
 # Standard unit tests retain the fixture coverage without enabling an
 # executable staging route in the ordinary production build.
 [target.'cfg(unix)'.dev-dependencies]
+rustls-pki-types = "1"
 lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }

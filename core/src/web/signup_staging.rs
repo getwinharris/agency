@@ -2,10 +2,10 @@
 
 use super::{Site, accounts, router_with_accounts};
 use std::{
-    fs::{DirBuilder, File, OpenOptions},
+    fs::{DirBuilder, File},
     io::{self, Read},
     net::SocketAddr,
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::DirBuilderExt,
     path::Path,
     sync::Arc,
 };
@@ -77,49 +77,17 @@ pub async fn serve(
 }
 
 fn read_relay_account(path: &Path, web_root: &Path) -> io::Result<accounts::RelayAccount> {
-    let invalid = || {
-        io::Error::other(
-            "SMTP relay account must be a private file outside source checkouts and the web root",
-        )
-    };
-    let directory = path
-        .parent()
-        .filter(|parent| parent.is_absolute())
-        .ok_or_else(invalid)?
-        .canonicalize()?;
-    if directory.starts_with(web_root) {
-        return Err(invalid());
-    }
-    // Linked worktrees use a .git file and ordinary checkouts a directory.
-    for parent in directory.ancestors() {
-        if parent.join(".git").try_exists()? {
-            return Err(invalid());
-        }
-    }
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(directory.join(path.file_name().ok_or_else(invalid)?))?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file()
-        || metadata.permissions().mode() & 0o077 != 0
-        || metadata.len() > MAX_RELAY_ACCOUNT_BYTES
-    {
-        return Err(invalid());
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_RELAY_ACCOUNT_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_RELAY_ACCOUNT_BYTES {
-        return Err(invalid());
-    }
+    let bytes = super::private_config::read(path, web_root, MAX_RELAY_ACCOUNT_BYTES)?;
     serde_json::from_slice(&bytes).map_err(|_| io::Error::other("Invalid SMTP relay account"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{
+        fs::{self, OpenOptions},
+        os::unix::fs::OpenOptionsExt,
+    };
 
     #[test]
     fn relay_file_must_be_outside_a_linked_or_ordinary_checkout() {

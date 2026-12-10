@@ -1,7 +1,7 @@
-// The sender and route are intentionally not configured in the public portal.
+// Builds without a transport retain the disabled availability and invite routes.
 #[allow(
     dead_code,
-    reason = "signup service is not mounted before transactional mail acceptance"
+    reason = "builds without an account mail transport only expose the disabled routes"
 )]
 #[path = "signup_service.rs"]
 mod signup_service;
@@ -415,8 +415,29 @@ pub(super) fn admin_access(site: &Site, headers: &HeaderMap) -> Option<bool> {
         .map(|principal| principal.role == Role::Operator)
 }
 
+#[cfg(test)]
 pub(super) fn routes() -> Router<Arc<Site>> {
     signup_routes(None)
+}
+
+pub(super) fn configured_routes(
+    site: Arc<Site>,
+    config: Option<&Path>,
+) -> io::Result<Router<Arc<Site>>> {
+    let Some(path) = config else {
+        return Ok(signup_routes(None));
+    };
+    #[cfg(any(test, feature = "account-mail"))]
+    {
+        signup_service::open_configured(site, path).map(|signup| signup_routes(Some(signup)))
+    }
+    #[cfg(not(any(test, feature = "account-mail")))]
+    {
+        let _ = (site, path);
+        Err(io::Error::other(
+            "This build does not include the account mail transport",
+        ))
+    }
 }
 
 #[cfg(feature = "signup-smtp-staging")]

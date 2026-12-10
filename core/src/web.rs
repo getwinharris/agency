@@ -4,6 +4,8 @@ mod accounts;
 mod admin;
 mod admin_store;
 mod inquiry;
+#[cfg(any(test, feature = "account-mail"))]
+mod private_config;
 #[cfg(feature = "signup-smtp-staging")]
 pub mod signup_staging;
 #[cfg(test)]
@@ -75,9 +77,13 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         let data = site.inquiries.parent().expect("data contains inquiries");
         site.accounts = Some(accounts::Accounts::open(data)?);
     }
+    let site = Arc::new(site);
+    let config = env::var_os("BAPX_ACCOUNT_MAIL_CONFIG_FILE");
+    let accounts =
+        accounts::configured_routes(Arc::clone(&site), config.as_deref().map(Path::new))?;
     let listener = tokio::net::TcpListener::bind(listen).await?;
     eprintln!("bapx-web listening on {}", listener.local_addr()?);
-    axum::serve(listener, router(site)).await?;
+    axum::serve(listener, router_with_accounts(site, accounts)).await?;
     Ok(())
 }
 
@@ -142,6 +148,7 @@ impl Site {
     }
 }
 
+#[cfg(test)]
 fn router(site: Site) -> Router {
     router_with_accounts(Arc::new(site), accounts::routes())
 }

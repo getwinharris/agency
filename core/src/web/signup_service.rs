@@ -193,7 +193,13 @@ pub(super) enum DeliveryFailed {
     Indeterminate,
 }
 
-#[cfg(any(test, feature = "signup-smtp-staging"))]
+#[cfg(any(test, feature = "account-mail"))]
+#[path = "signup_service/configured.rs"]
+mod configured;
+#[cfg(any(test, feature = "account-mail"))]
+pub(super) use configured::open_configured;
+
+#[cfg(any(test, feature = "account-mail"))]
 #[path = "signup_service/smtp.rs"]
 mod smtp;
 
@@ -975,7 +981,9 @@ mod tests {
         .unwrap()
         .unwrap();
         let flow = "00112233445566778899aabbccddeeff";
-        signup.send(EMAIL, flow, u64::MAX, MailPurpose::Signup).unwrap();
+        signup
+            .send(EMAIL, flow, u64::MAX, MailPurpose::Signup)
+            .unwrap();
         let code = mail.0.lock().unwrap()[0].clone();
         assert!(!signup.ledger.consume(EMAIL, flow, &code).unwrap());
         signup
@@ -991,7 +999,9 @@ mod tests {
                 Ok(((), true))
             })
             .unwrap();
-        signup.send(EMAIL, flow, u64::MAX, MailPurpose::Signup).unwrap();
+        signup
+            .send(EMAIL, flow, u64::MAX, MailPurpose::Signup)
+            .unwrap();
         assert_eq!(mail.0.lock().unwrap().len(), 1);
     }
 

@@ -1,5 +1,7 @@
-//! Signup SMTP submission for test and explicit staging builds.
-use super::{DeliveryFailed, MailPurpose, RelayAccount, Sender, hex_char, normalize_email};
+//! Authenticated STARTTLS submission of bapX account messages.
+#[cfg(any(test, feature = "signup-smtp-staging"))]
+use super::RelayAccount;
+use super::{DeliveryFailed, MailPurpose, Sender, hex_char, normalize_email};
 use lettre::{
     Address, Message,
     message::Mailbox,
@@ -12,9 +14,10 @@ use lettre::{
 use std::{cell::Cell, net::SocketAddr, time::Duration};
 use tokio::{runtime::Handle, time::timeout};
 
+#[cfg(any(test, feature = "signup-smtp-staging"))]
 const RECIPIENT: &str = "member@example.test";
-const RELAY_NAME: &str = "mail.bapx.in";
-const FROM: &str = "noreply@bapx.in";
+pub(super) const RELAY_NAME: &str = "mail.bapx.in";
+pub(super) const FROM: &str = "noreply@bapx.in";
 const SUBJECT: &str = "Your bapX signup verification code";
 const MAX_DEADLINE: Duration = Duration::from_secs(15);
 
@@ -24,11 +27,18 @@ pub(super) struct SignupSmtpSender {
     relay: SocketAddr,
     tls: TlsParameters,
     credentials: Credentials,
-    recipient: Address,
+    recipients: Recipients,
     deadline: Duration,
 }
 
+enum Recipients {
+    #[cfg(any(test, feature = "signup-smtp-staging"))]
+    Controlled(Address),
+    PublicAccounts,
+}
+
 impl SignupSmtpSender {
+    #[cfg(any(test, feature = "signup-smtp-staging"))]
     pub(super) fn for_catcher(relay: SocketAddr, ca_pem: &[u8]) -> Result<Self, DeliveryFailed> {
         if !relay.ip().is_loopback() {
             return Err(DeliveryFailed::Rejected);
@@ -47,6 +57,7 @@ impl SignupSmtpSender {
         )
     }
 
+    #[cfg(any(test, feature = "signup-smtp-staging"))]
     pub(super) fn for_vps_relay(
         relay: SocketAddr,
         ca_pem: &[u8],
@@ -56,6 +67,7 @@ impl SignupSmtpSender {
         Self::new(relay, RELAY_NAME, Some(root), account, MAX_DEADLINE)
     }
 
+    #[cfg(any(test, feature = "signup-smtp-staging"))]
     fn new(
         relay: SocketAddr,
         tls_name: &str,
@@ -68,16 +80,69 @@ impl SignupSmtpSender {
             username,
             password,
         } = account;
-        if relay.port() == 0
-            || deadline.is_zero()
-            || deadline > MAX_DEADLINE
-            || normalize_email(&recipient).as_deref() != Some(recipient.as_str())
-            || username.is_empty()
+        if normalize_email(&recipient).as_deref() != Some(recipient.as_str()) {
+            return Err(DeliveryFailed::Rejected);
+        }
+        let recipient = recipient.parse().map_err(|_| DeliveryFailed::Rejected)?;
+        Self::build(
+            relay,
+            tls_name,
+            root,
+            Self::credentials(username, password)?,
+            Recipients::Controlled(recipient),
+            deadline,
+        )
+    }
+
+    pub(super) fn for_public_accounts(
+        relay: SocketAddr,
+        ca_pem: &[u8],
+        username: String,
+        password: String,
+    ) -> Result<Self, DeliveryFailed> {
+        use rustls_pki_types::{CertificateDer, pem::PemObject};
+
+        let mut certificates = CertificateDer::pem_slice_iter(ca_pem);
+        let (Some(Ok(der)), None) = (certificates.next(), certificates.next()) else {
+            return Err(DeliveryFailed::Rejected);
+        };
+        let ca = Certificate::from_der(der.as_ref()).map_err(|_| DeliveryFailed::Rejected)?;
+        Self::build(
+            relay,
+            RELAY_NAME,
+            Some(ca),
+            Self::credentials(username, password)?,
+            Recipients::PublicAccounts,
+            MAX_DEADLINE,
+        )
+    }
+
+    fn credentials(username: String, password: String) -> Result<Credentials, DeliveryFailed> {
+        if username.is_empty()
             || username.len() > 1024
             || username.contains('\0')
             || password.is_empty()
             || password.len() > 1024
             || password.contains('\0')
+        {
+            return Err(DeliveryFailed::Rejected);
+        }
+        Ok(Credentials::new(username, password))
+    }
+
+    fn build(
+        relay: SocketAddr,
+        tls_name: &str,
+        root: Option<Certificate>,
+        credentials: Credentials,
+        recipients: Recipients,
+        deadline: Duration,
+    ) -> Result<Self, DeliveryFailed> {
+        if relay.port() == 0
+            || relay.ip().is_unspecified()
+            || relay.ip().is_multicast()
+            || deadline.is_zero()
+            || deadline > MAX_DEADLINE
         {
             return Err(DeliveryFailed::Rejected);
         }
@@ -90,8 +155,8 @@ impl SignupSmtpSender {
         Ok(Self {
             relay,
             tls,
-            credentials: Credentials::new(username, password),
-            recipient: recipient.parse().map_err(|_| DeliveryFailed::Rejected)?,
+            credentials,
+            recipients,
             deadline,
         })
     }
@@ -156,8 +221,17 @@ impl Sender for SignupSmtpSender {
         attempt_id: &str,
         code: &str,
     ) -> Result<(), DeliveryFailed> {
-        if address != AsRef::<str>::as_ref(&self.recipient)
-            || code.len() != 6
+        let recipient: Address = match &self.recipients {
+            #[cfg(any(test, feature = "signup-smtp-staging"))]
+            Recipients::Controlled(allowed) if address == AsRef::<str>::as_ref(allowed) => {
+                allowed.clone()
+            }
+            Recipients::PublicAccounts if normalize_email(address).as_deref() == Some(address) => {
+                address.parse().map_err(|_| DeliveryFailed::Rejected)?
+            }
+            _ => return Err(DeliveryFailed::Rejected),
+        };
+        if code.len() != 6
             || !code.bytes().all(|byte| byte.is_ascii_digit())
             || attempt_id.len() != 32
             || !attempt_id.bytes().all(hex_char)
@@ -188,7 +262,7 @@ impl Sender for SignupSmtpSender {
         };
         let message = Message::builder()
             .from(Mailbox::new(Some("bapX Accounts".into()), from))
-            .to(Mailbox::new(None, self.recipient.clone()))
+            .to(Mailbox::new(None, recipient))
             .subject(subject)
             .message_id(Some(format!("<{kind}-{attempt_id}@bapx.in>")))
             .body(format!(
@@ -608,17 +682,20 @@ mod tests {
         assert!(observed.data);
     }
 
-    async fn exercise_signup_over_smtp(
-        mode: Mode,
-        accepted: bool,
-        relay_account: Option<RelayAccount>,
-    ) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum TestTransport {
+        Catcher,
+        ControlledRelay,
+        PublicAccounts,
+    }
+
+    async fn exercise_signup_over_smtp(mode: Mode, accepted: bool, transport: TestTransport) {
         use crate::web::{APEX, APEX_ORIGIN, Site, accounts::Accounts, router_with_accounts};
         use axum::http::{StatusCode, header};
         use serde_json::{Value, json};
 
         const PASSWORD: &str = "fixture-only disposable member password";
-        let cert = if relay_account.is_some() {
+        let cert = if transport != TestTransport::Catcher {
             CertFixture::with_san("DNS:mail.bapx.in")
         } else {
             CertFixture::create()
@@ -643,7 +720,7 @@ mod tests {
         let relay_address = relay.local_addr().unwrap();
         let (observed, receipt) = oneshot::channel();
         let (capture, code) = oneshot::channel();
-        let recipient = if relay_account.is_some() {
+        let recipient = if transport != TestTransport::Catcher {
             VPS_RECIPIENT
         } else {
             RECIPIENT
@@ -654,20 +731,32 @@ mod tests {
             mode,
             observed,
             Some(capture),
-            relay_account.is_some(),
+            transport != TestTransport::Catcher,
         ));
-        let signup = super::super::open_staging(
-            Arc::clone(&site),
-            relay_address,
-            &fs::read(cert.0.join("ca.pem")).unwrap(),
-            relay_account,
-        )
-        .unwrap();
+        let config_path = cert.0.join("private-mail.json");
+        let ca_pem = fs::read(cert.0.join("ca.pem")).unwrap();
+        let signup = if transport == TestTransport::PublicAccounts {
+            use std::os::unix::fs::PermissionsExt;
+            let account = fixture_account();
+            let config = json!({
+                "relay": relay_address, "tls_name": RELAY_NAME, "sender": FROM,
+                "recipient_policy": "public_accounts", "username": account.username,
+                "password": account.password, "ca_pem": std::str::from_utf8(&ca_pem).unwrap(),
+                "proof_key_hex": "63".repeat(32)
+            });
+            fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();
+            fs::set_permissions(&config_path, fs::Permissions::from_mode(0o600)).unwrap();
+            super::super::open_configured(Arc::clone(&site), &config_path).unwrap()
+        } else {
+            let account = (transport == TestTransport::ControlledRelay).then(fixture_account);
+            super::super::open_staging(Arc::clone(&site), relay_address, &ca_pem, account).unwrap()
+        };
         let routes = super::super::super::signup_routes(Some(Arc::clone(&signup)));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        let server_site = Arc::clone(&site);
         let server = tokio::spawn(async move {
-            axum::serve(listener, router_with_accounts(site, routes))
+            axum::serve(listener, router_with_accounts(server_site, routes))
                 .await
                 .unwrap();
         });
@@ -755,6 +844,35 @@ mod tests {
             assert_eq!(login.status(), StatusCode::UNAUTHORIZED);
         }
 
+        if transport == TestTransport::PublicAccounts {
+            use crate::web::accounts::configured_routes;
+            assert!(configured_routes(Arc::clone(&site), Some(&config_path)).is_ok());
+            let mut config: Value =
+                serde_json::from_slice(&fs::read(&config_path).unwrap()).unwrap();
+            let valid = config.clone();
+            for (field, value) in [
+                ("proof_key_hex", "64".repeat(32)),
+                ("proof_key_hex", "00".repeat(32)),
+                ("proof_key_hex", "invalid".to_owned()),
+                ("tls_name", "wrong.example".to_owned()),
+                ("sender", "other@example.test".to_owned()),
+                ("recipient_policy", "controlled".to_owned()),
+                ("username", String::new()),
+                ("password", String::new()),
+                ("ca_pem", "malformed".to_owned()),
+            ] {
+                config[field] = json!(value);
+                fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();
+                assert!(
+                    configured_routes(Arc::clone(&site), Some(&config_path)).is_err(),
+                    "accepted {field}"
+                );
+                config = valid.clone();
+            }
+            fs::write(&config_path, serde_json::to_vec(&valid).unwrap()).unwrap();
+            assert!(configured_routes(Arc::clone(&site), Some(&config_path)).is_ok());
+        }
+
         server.abort();
         assert!(server.await.unwrap_err().is_cancelled());
         if matches!(mode, Mode::LostDataAck) {
@@ -770,18 +888,23 @@ mod tests {
 
     #[tokio::test]
     async fn an_accepted_smtp_code_creates_one_disposable_member_via_http() {
-        exercise_signup_over_smtp(Mode::Accept, true, None).await;
+        exercise_signup_over_smtp(Mode::Accept, true, TestTransport::Catcher).await;
     }
 
     #[tokio::test]
     async fn vps_relay_mode_authenticates_the_bapx_mail_name_and_creates_only_a_member() {
-        exercise_signup_over_smtp(Mode::Accept, true, Some(fixture_account())).await;
+        exercise_signup_over_smtp(Mode::Accept, true, TestTransport::ControlledRelay).await;
     }
 
     #[tokio::test]
     async fn caught_smtp_bytes_without_acceptance_are_not_registration_proof() {
-        exercise_signup_over_smtp(Mode::DataRefused, false, None).await;
-        exercise_signup_over_smtp(Mode::LostDataAck, false, None).await;
+        exercise_signup_over_smtp(Mode::DataRefused, false, TestTransport::Catcher).await;
+        exercise_signup_over_smtp(Mode::LostDataAck, false, TestTransport::Catcher).await;
+    }
+
+    #[tokio::test]
+    async fn configured_account_mail_uses_tls_and_reopens_with_the_same_key() {
+        exercise_signup_over_smtp(Mode::Accept, true, TestTransport::PublicAccounts).await;
     }
 
     #[test]

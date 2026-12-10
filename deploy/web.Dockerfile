@@ -14,7 +14,7 @@ RUN corepack pnpm build:web
 FROM rust:bookworm AS core
 WORKDIR /build
 COPY core/ .
-RUN cargo build --locked --release --bin cloudroom
+RUN cargo build --locked --release --features account-mail --bin cloudroom
 
 FROM debian:bookworm-slim
 ARG BAPX_WEB_REVISION

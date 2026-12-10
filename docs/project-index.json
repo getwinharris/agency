@@ -183,8 +183,10 @@
       "core/src/web/admin_store.rs",
       "core/src/web/admin_tests.rs",
       "core/src/web/inquiry.rs",
+      "core/src/web/private_config.rs",
       "core/src/web/published.rs",
       "core/src/web/signup_service.rs",
+      "core/src/web/signup_service/configured.rs",
       "core/src/web/signup_service/smtp.rs",
       "core/src/web/signup_staging.rs",
       "core/src/web/tests.rs"
