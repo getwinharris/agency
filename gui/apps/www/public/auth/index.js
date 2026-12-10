@@ -309,6 +309,8 @@ async function showBusinessProfile(accountId) {
     event.preventDefault();
     if (save.disabled) return;
     save.disabled = true;
+    name.disabled = true;
+    details.disabled = true;
     feedback.textContent = "";
     try {
       const saved = await request("business-profile", {
@@ -327,6 +329,8 @@ async function showBusinessProfile(accountId) {
       showError(error);
     } finally {
       save.disabled = false;
+      name.disabled = false;
+      details.disabled = false;
     }
   });
 }

@@ -182,8 +182,23 @@ const organizationName = "Synthetic Studio " + runId;
 const businessDetails = "Design and print for local shops.";
 await page.locator("#organization-name").fill(organizationName);
 await page.locator("#business-details").fill(businessDetails);
+await page.evaluate(() => {
+  const original = window.fetch;
+  window.fetch = async (...args) => {
+    const result = await original(...args);
+    if (args[0] === "/api/auth/business-profile" && args[1]?.method === "POST") {
+      window.fetch = original;
+      await new Promise(resolve => { window.finishPendingSave = resolve; });
+    }
+    return result;
+  };
+});
 await page.getByRole("button", { name: "Save business profile" }).click();
+assert.ok(await page.waitForFunction(() => typeof window.finishPendingSave === "function"));
+assert.ok(await page.evaluate(() => document.querySelector("#organization-name").disabled && document.querySelector("#business-details").disabled));
+await page.evaluate(() => window.finishPendingSave());
 await text("#profile-status", "Business profile saved.");
+assert.ok(await page.evaluate(() => !document.querySelector("#organization-name").disabled && !document.querySelector("#business-details").disabled));
 const savedProfile = await api("/api/auth/business-profile", 200);
 assert.deepEqual(savedProfile.profile, { organizationName, businessDetails });
 assert.equal(savedProfile.revision, 1);
