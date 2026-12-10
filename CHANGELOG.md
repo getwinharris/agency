@@ -4,7 +4,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
-- Add an operator-issued, revocable site connection for reading one project’s selected publication with an MCP client.
+- Add operator DNS record inspection for supported bapX names in the signed-in Domains panel.
 
 - Open the published hosting pilot from the signed-in operator’s Websites panel.
 
@@ -13,6 +13,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 - Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.
 
 - Update planned Smart, Pro and Max monthly Cloud pricing and mailbox allowances. Paid checkout remains pending.
+
+- Add an operator-issued, revocable site connection for reading one project’s selected publication with an MCP client.
 
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 

@@ -330,6 +330,7 @@ flowchart TD
     briefs["MediaHub brief intake · core/src/web/inquiry.rs"]
     connector["Scoped MCP site status · core/src/web/site_connector.rs"]
     adminApi["Admin sign-in and authenticated API · core/src/web/admin.rs"]
+    dnsRecords["Platform DNS records · core/src/web/admin/domains.rs"]
     accountApi["Apex signup, role checks and sign-in · core/src/web/accounts.rs"]
     staticPilot["Published assets · core/src/web/published.rs"]
     webData["Private writable volume · accounts, briefs, notes and published copy"]
@@ -344,6 +345,7 @@ flowchart TD
     webRuntime --> briefs
     webRuntime --> connector
     webRuntime --> adminApi
+    adminApi -->|"Query configured recursive resolver"| dnsRecords
     webRuntime --> accountApi
     webRuntime --> staticPilot
     briefs -->|"Persist accepted briefs"| webData
@@ -447,6 +449,9 @@ function outputs() {
   requireSource("core/src/main.rs", ["return cloudroom::web::serve().await;",
     "cloudroom::serve(cloudroom::config::Config::from_env()?).await",
     "return cloudroom::business_sandbox::serve(policy.as_ref()).await;"]);
+  requireSource("core/src/web/admin.rs", ["mod domains;",
+    '.route("/domains", get(domains::catalog))', '.route("/domains/{name}/{kind}", get(domains::lookup))']);
+  requireSource("core/src/web/admin/domains.rs", ["TokioResolver::builder_tokio()", "resolver.lookup("]);
   requireSource(driver, ["gh run download", 'check_public "$sha"', "restore_pending"]);
   return [
     ["map.mmd", renderMap(routers, routeGroups)],

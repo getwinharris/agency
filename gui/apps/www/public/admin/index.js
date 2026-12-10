@@ -23,6 +23,7 @@ let copyConflict = false;
 let sessionVersion = 0;
 let overviewRequest = 0;
 let websiteRequest = 0;
+let dnsRequest = 0;
 
 function notice(id, message, error = false) {
   const element = byId(id);
@@ -75,6 +76,12 @@ function clearWorkspace() {
   byId("invitations").hidden = true;
   if (unifiedAdmin) {
     byId("websites").hidden = true;
+    byId("domains").hidden = true;
+    byId("dns-name").replaceChildren();
+    byId("dns-type").replaceChildren();
+    byId("dns-records").replaceChildren();
+    byId("dns-answer").hidden = true;
+    notice("dns-status", "");
     byId("website-release").hidden = true;
     byId("website-hostname").textContent = "";
     byId("website-revision").textContent = "";
@@ -133,7 +140,7 @@ function showWorkspace(username) {
 function openView(next) {
   view = next;
   if (!operator) return;
-  for (const name of ["inbox", "copy", "invitations", ...(unifiedAdmin ? ["websites"] : [])]) {
+  for (const name of ["inbox", "copy", "invitations", ...(unifiedAdmin ? ["websites", "domains"] : [])]) {
     byId(name).hidden = view !== name;
     const button = byId(`nav-${name}`);
     if (view === name) button.setAttribute("aria-current", "page");
@@ -147,6 +154,8 @@ function openView(next) {
     void loadCopy();
   } else if (view === "websites") {
     void loadWebsites();
+  } else if (view === "domains") {
+    void loadDnsRecords();
   } else if (view === "invitations") {
     void loadAccountOverview();
   }
@@ -169,6 +178,43 @@ async function loadWebsites() {
     notice("websites-status", result.grantConfirmed === false ? "This historical release predates per-release ownership records." : "");
   } catch (error) {
     if (current()) notice("websites-status", error.message, true);
+  }
+}
+
+async function loadDnsRecords() {
+  const version = sessionVersion;
+  const sequence = ++dnsRequest;
+  const current = () => version === sessionVersion && sequence === dnsRequest && view === "domains";
+  const name = byId("dns-name");
+  const type = byId("dns-type");
+  const rows = byId("dns-records");
+  byId("dns-answer").hidden = true;
+  rows.replaceChildren();
+  notice("dns-status", "Checking DNS records…");
+  try {
+    if (!name.options.length) {
+      const catalog = await request("domains", undefined, "admin", current);
+      if (!current()) return;
+      name.replaceChildren(...catalog.names.map(value => new Option(value, value)));
+      type.replaceChildren(...catalog.types.map(value => new Option(value, value)));
+    }
+    const path = `domains/${encodeURIComponent(name.value)}/${encodeURIComponent(type.value)}`;
+    const result = await request(path, undefined, "admin", current);
+    if (!current()) return;
+    for (const record of result.records) {
+      const row = rows.insertRow();
+      for (const value of [record.name, record.value, record.ttl]) row.insertCell().textContent = value;
+    }
+    byId("dns-answer").hidden = !rows.children.length;
+    if (result.status === "not_found") {
+      notice("dns-status", `The resolver could not find the name ${result.name}.`);
+    } else if (result.status === "no_data") {
+      notice("dns-status", `The resolver returned no ${result.type} records for ${result.name}.`);
+    } else {
+      notice("dns-status", `${result.name} · ${result.type} · Resolver response`);
+    }
+  } catch (error) {
+    if (current()) notice("dns-status", error.message, true);
   }
 }
 
@@ -417,6 +463,9 @@ async function loadCopy() {
 }
 
 if (unifiedAdmin) {
+  byId("nav-domains").addEventListener("click", () => openView("domains"));
+  for (const id of ["dns-name", "dns-type"]) byId(id).addEventListener("change", loadDnsRecords);
+  byId("check-dns").addEventListener("click", loadDnsRecords);
   byId("nav-websites").addEventListener("click", () => openView("websites"));
   byId("reload-websites").addEventListener("click", loadWebsites);
 }

@@ -92,6 +92,16 @@ Failed checks restore and verify the previously healthy image and its routing co
 
 Sign in to Admin as `operator` to view MediaHub inquiries and publish changes to its homepage. The web data volume contains briefs, operator notes, and published copy. Keep backups private because these include contact details and consent.
 
+## Inspect platform DNS
+
+Sign in to the apex account window as an operator and open **Admin → Domains**.
+Choose a bapX DNS name and record type. **Check records** repeats the lookup
+through the web container’s configured recursive resolver. Its cached answer
+can differ from another network until the TTL expires. An empty record set,
+an absent name and a resolver failure appear separately. The registrar or
+authoritative DNS provider controls zone changes. Customer domain attachment
+and TLS issuance have their own verification gates.
+
 ## Verify the shared bapX account flow
 
 The public image serves the shared account window from `bapx.in`. Operators

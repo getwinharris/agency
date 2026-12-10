@@ -171,6 +171,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 textarea { resize: vertical; }
 form label:not(:first-child) { margin-top: 1rem; }
 
+.dns-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: 1rem; }
+.dns-controls label:first-child { flex: 1 1 14rem; min-width: 0; }
+.dns-controls select { width: 100%; }
+.dns-notice { margin: 0; padding: 0 1rem 1rem; }
+#dns-records td { overflow-wrap: anywhere; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; text-align: start; }
 thead { background: #1e1825; }
