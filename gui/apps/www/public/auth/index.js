@@ -257,6 +257,58 @@ function displayIdentity(account) {
   byId("account-details").hidden = false;
 }
 
+async function showBusinessProfile(accountId) {
+  const section = byId("business-profile");
+  const form = byId("business-profile-form");
+  const heading = byId("profile-heading");
+  const feedback = byId("profile-status");
+  const name = byId("organization-name");
+  const details = byId("business-details");
+  const save = form.querySelector("button");
+  function showError(error) {
+    if (error.status === 401) location.replace("/sign-in/");
+    feedback.textContent = error.status ? error.message : "Could not reach bapX. Try again.";
+    feedback.classList.add("account-error");
+  }
+  section.hidden = false;
+  try {
+    const current = await request("business-profile");
+    if (current.accountId !== accountId) {
+      location.reload();
+      return;
+    }
+    if (current.profile) {
+      name.value = current.profile.organizationName;
+      details.value = current.profile.businessDetails;
+      heading.textContent = "Your business profile";
+    }
+    form.hidden = false;
+  } catch (error) {
+    showError(error);
+    return;
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    feedback.textContent = "";
+    try {
+      const saved = await request("business-profile", {
+        accountId, organizationName: name.value, businessDetails: details.value,
+      });
+      name.value = saved.organizationName;
+      details.value = saved.businessDetails;
+      heading.textContent = "Your business profile";
+      feedback.classList.remove("account-error");
+      feedback.textContent = "Business profile saved.";
+    } catch (error) {
+      showError(error);
+    } finally {
+      save.disabled = false;
+    }
+  });
+}
+
 async function showAccount() {
   message("Checking your session…");
   const adminButton = byId("show-admin");
@@ -287,7 +339,9 @@ async function showAccount() {
     message("Your bapX account does not have operator access.", true);
   });
   try {
-    displayIdentity(await request("session"));
+    const account = await request("session");
+    displayIdentity(account);
+    if (account.role === "member") void showBusinessProfile(account.id);
     message("");
   } catch (error) {
     if (error.status === 401) location.replace("/sign-in/");

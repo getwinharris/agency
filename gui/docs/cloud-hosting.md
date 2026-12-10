@@ -2,7 +2,7 @@
 
 ## Open your account
 
-Open [App](https://app.bapx.in/) and sign in on bapx.in. To create a member account, redeem the invitation from your operator. You can sign back in through App after a release. Keep invitation links private.
+Open [App](https://app.bapx.in/) and sign in on bapx.in. To create a member account, redeem the invitation from your operator. You can sign back in through App after a release. Keep invitation links private. After signing in, enter your organization name and a short description under **Set up your business profile**. You can edit both later in the account window. Your profile is private to your account.
 
 ## Inspect a hosted website
 

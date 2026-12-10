@@ -1,3 +1,6 @@
+#[path = "business_profile.rs"]
+mod business_profile;
+
 // The sender and route are intentionally not configured in the public portal.
 #[allow(
     dead_code,
@@ -449,6 +452,10 @@ fn signup_routes(signup: Option<Arc<signup_service::Signup>>) -> Router<Arc<Site
             }),
         )
         .route("/session", get(session))
+        .route(
+            "/business-profile",
+            get(business_profile::get).post(business_profile::save),
+        )
         .route("/sign-out", post(sign_out))
         .route("/invitations", post(invitation))
         .route("/account-overview", get(account_overview));

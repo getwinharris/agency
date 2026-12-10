@@ -101,9 +101,11 @@ await expectUrl(apex + "/sign-in/");
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 for (const route of ["session", "inquiries", "mediahub", "websites"]) await api("/api/admin/" + route, 401);
 await api("/api/auth/account-overview", 401);
+await api("/api/auth/business-profile", 401);
 await signIn(operator, operatorPassword);
 await expectUrl(apex + "/account/");
 await text("#account-identifier", operator);
+await api("/api/auth/business-profile", 403);
 await page.getByRole("button", { name: "Admin", exact: true }).click();
 await page.getByRole("heading", { name: "Project inquiries", exact: true }).waitFor({ state: "visible" });
 assert.equal(await page.evaluate(() => location.href), apex + "/account/");
@@ -173,6 +175,18 @@ await page.locator("#confirm-password").fill(memberPassword);
 await page.getByRole("button", { name: "Create account", exact: true }).click();
 await expectUrl(apex + "/account/");
 await text("#account-identifier", member);
+await text("#profile-heading", "Set up your business profile");
+const profile = await api("/api/auth/business-profile", 200);
+assert.equal(profile.profile, null);
+const organizationName = "Synthetic Studio " + runId;
+const businessDetails = "Design and print for local shops.";
+await page.locator("#organization-name").fill(organizationName);
+await page.locator("#business-details").fill(businessDetails);
+await page.getByRole("button", { name: "Save business profile" }).click();
+await text("#profile-status", "Business profile saved.");
+assert.deepEqual((await api("/api/auth/business-profile", 200)).profile, { organizationName, businessDetails });
+await api("/api/auth/business-profile", 409, { accountId: "different-account", organizationName, businessDetails });
+await api("/api/auth/business-profile", 400, { accountId: profile.accountId, organizationName: " ", businessDetails });
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 assert.equal(await page.locator("#admin-workspace").isVisible(), false);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
@@ -201,6 +215,14 @@ assert.ok(await page.locator("header nav[aria-label='Account navigation'] #show-
 assert.ok(await page.locator("header nav a[href='https://docs.bapx.in/#guide-search']").isVisible());
 
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
+
+await text("#profile-heading", "Your business profile");
+assert.equal(await page.locator("#organization-name").inputValue(), organizationName);
+assert.equal(await page.locator("#business-details").inputValue(), businessDetails);
+await page.locator("#business-details").fill("Design, print and signage.");
+await page.getByRole("button", { name: "Save business profile" }).click();
+await text("#profile-status", "Business profile saved.");
+assert.equal((await api("/api/auth/business-profile", 200)).profile.businessDetails, "Design, print and signage.");
 
 await cdp("Network.enable");
 await cdp("Network.setCacheDisabled", { cacheDisabled: true });
