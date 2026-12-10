@@ -261,7 +261,7 @@ export function publicPages() {
     </article>
   </section>
   <section class="download-next download-card">
-    <div><h2>Cloud add-ons</h2><p>Additional shared workspace storage costs ₹100/month per GB. Each additional mailbox costs ₹100/month and has its own login and separate 1 GB of mail storage.</p>
+    <div><h2>Workspace storage and add-ons</h2><p>Your shared workspace holds project and website files, media uploads, and saved exports. Rendering charges, where applicable, are separate.</p><p>Additional shared workspace storage costs ₹100/month per GB. Each additional mailbox costs ₹100/month and has its own login and separate 1 GB of mail storage.</p>
     <p>Paid checkout is not open yet. No free cloud tier or trial.</p></div>
   </section>
   <section class="download-next download-card">

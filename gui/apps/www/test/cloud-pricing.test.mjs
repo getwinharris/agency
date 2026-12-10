@@ -14,6 +14,8 @@ test("planned Cloud cards publish monthly allowances and separate mailbox storag
     const card = cards.find(value => value.includes("<h2>" + name + "</h2>"));
     for (const term of ["Coming soon", "₹" + price + "/month", limits, storage, mail]) assert.ok(card?.includes(term), name + " " + term);
   }
+  assert.match(pricing, /project and website files, media uploads, and saved exports/);
+  assert.match(pricing, /Rendering charges, where applicable, are separate/);
   assert.match(pricing, /₹100\/month per GB/);
   assert.match(pricing, /Each additional mailbox costs ₹100\/month/);
   assert.doesNotMatch(pricing, /billed yearly|annual billing|₹21,600|₹43,200/i);
