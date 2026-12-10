@@ -1440,7 +1440,8 @@ it("keeps environment calls bound to the verified account session", async () => 
     expect(revision).toMatch(/^[a-f0-9]{64}$/);
     await expect(sandboxes.environment({ action: "get" }, revision!)).resolves.toMatchObject({ variables: [] });
     await expect(sandboxes.environment({ action: "setup", setup: "# benign fixture" }, revision!)).resolves.toBeDefined();
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).resolves.toBeDefined();
+    expect(vendor).toHaveBeenCalledTimes(3);
 
     current = { ...first, token: "renewed-fixture-token" };
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
@@ -1454,7 +1455,8 @@ it("keeps environment calls bound to the verified account session", async () => 
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
     current = null;
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(3);
   } finally { vendor.mockRestore(); }
 });
 

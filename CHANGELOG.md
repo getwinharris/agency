@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Bind Cloudroom MCP enable and disable requests to the account session shown in Settings.
+
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 
 - Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.

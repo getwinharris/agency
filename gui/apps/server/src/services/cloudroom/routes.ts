@@ -594,7 +594,11 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
   });
   app.post("/api/v1/cloudroom/account/mcp", async (context) => {
     const { names, cloud } = z.object({ names: z.array(z.string().min(1)).min(1).max(50), cloud: z.boolean() }).strict().parse(await context.req.json());
-    return context.json(await cloudroom(deps).sandboxes.setMacMcp(names, cloud).catch((error: unknown) => {
+    const revision = requireEnvironmentRevision(context.req.header("x-bapx-environment-revision"));
+    return context.json(await cloudroom(deps).sandboxes.setMacMcp(names, cloud, revision).catch((error: unknown) => {
+      if (error instanceof CloudroomError && error.code === "cloud_environment_account_changed") {
+        throw new ApiError(409, error.code, error.message);
+      }
       throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_mcp", error instanceof Error ? error.message : String(error));
     }));
   });

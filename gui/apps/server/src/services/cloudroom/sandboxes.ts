@@ -1865,11 +1865,11 @@ export class SandboxDirectory {
   private mcpAt = 0;
   private mcpDigest = "";
   /** Adds MCP servers from this Mac to the Cloud environment, or removes them. */
-  async setMacMcp(names: string[], cloud: boolean): Promise<CloudEnvironment> {
-    if (!cloud) return this.environment({ action: "mcp", servers: {}, remove: names });
+  async setMacMcp(names: string[], cloud: boolean, revision: string): Promise<CloudEnvironment> {
+    if (!cloud) return this.environment({ action: "mcp", servers: {}, remove: names }, revision);
     const servers = Object.fromEntries((await macMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
     if (!Object.keys(servers).length) throw new CloudroomError(`Those MCP servers only work on this ${COMPUTER}.`, 400);
-    return this.environment({ action: "mcp", servers, remove: [] });
+    return this.environment({ action: "mcp", servers, remove: [] }, revision);
   }
   /** Copies edits to this Mac's MCP servers, such as a new key, to the ones already in the cloud. At most once a minute;
    *  never removes one, so a server missing for a moment stays in the cloud. */
