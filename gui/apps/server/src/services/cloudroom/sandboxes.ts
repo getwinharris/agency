@@ -1862,18 +1862,34 @@ export class SandboxDirectory {
   /** MCP servers in the cloud, as of the last Cloud environment answer. */
   private mcpNames: string[] | null = null;
   private mcpRefresh: { revision: string; at: number; digest: string } | null = null;
+  // Selection and refresh both write the same remote server map. Keep each
+  // read/modify/write in order, including after a previous operation failed.
+  private mcpWrite = Promise.resolve();
+  private withMcpWrite<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.mcpWrite.then(run);
+    this.mcpWrite = result.then(() => {}, () => {});
+    return result;
+  }
   /** Adds MCP servers from this Mac to the Cloud environment, or removes them. */
-  async setMacMcp(names: string[], cloud: boolean, revision: string): Promise<CloudEnvironment> {
-    if (!cloud) return this.environment({ action: "mcp", servers: {}, remove: names }, revision);
-    const servers = Object.fromEntries((await macMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
-    if (!Object.keys(servers).length) throw new CloudroomError(`Those MCP servers only work on this ${COMPUTER}.`, 400);
-    return this.environment({ action: "mcp", servers, remove: [] }, revision);
+  setMacMcp(names: string[], cloud: boolean, revision: string): Promise<CloudEnvironment> {
+    return this.withMcpWrite(async () => {
+      if (!cloud) return this.environment({ action: "mcp", servers: {}, remove: names }, revision);
+      if (await this.environmentRevision() !== revision) {
+        throw new CloudroomError(ACCOUNT_CHANGED, 409, "cloud_environment_account_changed");
+      }
+      const servers = Object.fromEntries((await macMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
+      if (!Object.keys(servers).length) throw new CloudroomError(`Those MCP servers only work on this ${COMPUTER}.`, 400);
+      return this.environment({ action: "mcp", servers, remove: [] }, revision);
+    });
   }
   /** Copies edits to this Mac's MCP servers, such as a new key, to the ones already in the cloud. At most once a minute;
    *  never removes one, so a server missing for a moment stays in the cloud. */
   async refreshMacMcp(): Promise<void> {
     const revision = await this.environmentRevision();
-    if (!revision) return;
+    if (revision) await this.withMcpWrite(() => this.refreshMcpFor(revision));
+  }
+
+  private async refreshMcpFor(revision: string): Promise<void> {
     const previous = this.mcpRefresh?.revision === revision ? this.mcpRefresh : null;
     if (previous && Date.now() - previous.at < RECHECK_MS) return;
     const refresh = { revision, at: Date.now(), digest: previous?.digest ?? "" };

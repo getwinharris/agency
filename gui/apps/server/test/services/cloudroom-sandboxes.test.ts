@@ -1454,6 +1454,7 @@ it("keeps environment calls bound to the verified account session", async () => 
     sandboxes.reset();
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
     current = null;
+    await expect(sandboxes.setMacMcp(["fixture"], true, revision!)).rejects.toMatchObject({ status: 409 });
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
     await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).rejects.toMatchObject({ status: 409 });
     expect(vendor).toHaveBeenCalledTimes(3);
@@ -1499,6 +1500,35 @@ it("rejects an MCP refresh when the account changes while loading enabled server
     await directory.refreshMacMcp();
     expect(vendor).toHaveBeenCalledTimes(2);
   } finally { vendor.mockRestore(); }
+});
+
+it("serializes MCP refreshes and Settings writes", async () => {
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }));
+  const revision = (await directory.environmentRevision())!;
+  const state = { variables: [], setup: "", repos: [], mcp: [], repoSync: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async () => {
+    await waiting;
+    return state;
+  });
+  const first = directory.refreshMacMcp();
+  await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(1));
+  const later = Date.now() + 61_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+  try {
+    const disable = directory.setMacMcp(["fixture"], false, revision);
+    const second = directory.refreshMacMcp();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(environment).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all([first, disable, second]);
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: {}, remove: ["fixture"] }, revision],
+      [{ action: "get" }, revision],
+    ]);
+  } finally { release(); clock.mockRestore(); }
 });
 
 it("requires an account revision on the local environment settings API", async () => {
