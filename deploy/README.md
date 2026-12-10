@@ -192,6 +192,28 @@ password, and TLS private key. A successful loopback staging run retains those
 resources for browser QA. Use the names printed by the verifier to remove its
 containers, networks, volumes, and temporary directory when QA is complete.
 
+For a two-revision Git rehearsal, run the verifier interactively on the
+development VPS.
+
+```sh
+TMPDIR=/var/tmp bash deploy/dynamic-pilot/verify.sh --git main EARLIER_SHA EXPECTED_BRANCH_SHA
+```
+
+Use full commit SHAs from `getwinharris/agency`. Both revisions must support
+the starter's password sign-in. The verifier fetches the branch, checks its
+exact head and the earlier commit's ancestry, then opens the two previews in
+sequence on a loopback-only HTTPS port. Resolve the printed hostname to
+`127.0.0.1` and trust the printed CA for the test. Verify both revisions before
+entering the candidate SHA and image ID to approve the isolated release.
+Verify HTTPS again after release and rollback. The verifier checks that the
+same release volume retains both synthetic enquiries through restart and
+rollback. Preview uses a separate volume. This rehearsal uses a local approval
+and certificate and makes no DNS or production changes.
+
+If the development VPS has no default Docker bridge, set
+`BAPX_PILOT_BUILD_NETWORK=host` for the image builds. The app and proxy still
+run on dedicated fixture networks.
+
 ## Test the isolated customer app sample
 
 Public web runs the sample fixture after its PR web job passes. The fixture
