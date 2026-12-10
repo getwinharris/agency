@@ -27,6 +27,26 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 10 December 2026, 17:22 UTC
+
+Operators can inspect A, AAAA, CNAME, NS, MX and TXT records for nine platform names in **Admin → Domains** in the shared [account window](https://bapx.in/account/). Desktop and phone checks confirmed that operators could refresh the results and distinguish an empty record set. Members had no Admin menu and received HTTP 403. All 54 combinations of name and record type matched the web container’s recursive resolver. [Release and author verification](https://github.com/getwinharris/agency/pull/187#issuecomment-7594344978) · [Independent browser verification](https://github.com/getwinharris/agency/pull/187#issuecomment-7594352743)
+
+The first deployment attempt timed out connecting to the VPS. Its automatic retry reached the VPS before GitHub reported the build as verified. The release owner reran the failed deployment after all required build results were available. [Recovery record](https://github.com/getwinharris/agency/pull/187#issuecomment-7594287428)
+
+- Desktop source version `0.1.0`
+- Web revision `44b76ac078d553bbf93ba876562536a2c1069f19`
+- Image `sha256:c02725ff34bda80e7c8d3d45ea98028e9f158dd7cf600c7f917a01ec1f68fbab`
+- [Public web run, attempt 2](https://github.com/getwinharris/agency/actions/runs/48599672321/attempts/2) · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/48599672321/job/149353745031)
+
+### 10 December 2026, 16:58 UTC
+
+Operators can open the selected [published pilot](https://sandbox-check.app.bapx.in/) from **Admin → Websites** in the shared [account window](https://bapx.in/account/). The desktop and phone checks opened the published site in a new tab and kept the operator signed in. Members had no Admin menu and received HTTP 403 from the Websites API. Signed-out requests received HTTP 401. [Release and author verification](https://github.com/getwinharris/agency/pull/185#issuecomment-7593761056) · [Independent browser verification](https://github.com/getwinharris/agency/pull/185#issuecomment-7593748655)
+
+- Desktop source version `0.1.0`
+- Web revision `8a16ed6d75601dfea8b1e00c51a7c7c6c50fdd44`
+- Image `sha256:73f41dc12dcca131cdc661a6b7881daa2527aff97cd646c7558196547f31519c`
+- [Public web run, attempt 1](https://github.com/getwinharris/agency/actions/runs/48596386510/attempts/1) · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/48596386510/job/149340152563)
+
 ### 10 December 2026, 15:08 UTC
 
 Operators can open Websites in the shared [account window](https://bapx.in/account/)
@@ -290,6 +310,5 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 - **Android and hosted agent runtimes.** A private Android build passed the emulator sign-in handoff test. No public APK has shipped. A paid user's hosted-agent run and Free access denial still require end-to-end verification. [Android PR #65](https://github.com/getwinharris/agency/pull/65) · [Plan access #50](https://github.com/getwinharris/agency/issues/50)
 - **Self-serve signup.** Public portal signup still needs an invitation. Email verification codes and business workspace setup are pending. An account will not grant paid Cloud access on its own. [Account work #85](https://github.com/getwinharris/agency/issues/85) · [Business membership #47](https://github.com/getwinharris/agency/issues/47)
 - **Cloud billing and usage.** Planned monthly tiers are Smart (₹500, 5 GB), Pro (₹2,000, 25 GB), and Max (₹5,000, 62.5 GB). The Pro mailbox allowance is pending. Additional shared storage is ₹100 per GB per month. Each extra mailbox has its own login and 1 GB for ₹100 per month. Billing, renewals, storage measurement and entitlement enforcement are not verified for self-service. Hosting is included in Cloud, not sold as a separate hosting subscription. [Billing and entitlements #50](https://github.com/getwinharris/agency/issues/50)
-- **Platform DNS.** Operator inspection of supported bapX DNS names is pending live acceptance. Customer domain activation remains a separate step.
 - **Customer app and website hosting.** An operator can inspect an approved release snapshot; restart and rollback passed in isolated CI. These do not enable customer publishing. Building or importing from GitHub, deploying, connecting a custom domain with HTTPS, and managing a live site are pending customer acceptance. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Release inspection #132](https://github.com/getwinharris/agency/pull/132) · [Isolated rollback #75](https://github.com/getwinharris/agency/pull/75)
 - **Email for hosted sites.** `mail.bapx.in` is the planned webmail entry for eligible hosted sites, not an available service. Customer domain ownership, mailbox provisioning, quotas and real send/receive still need verification. bapX signup codes will use a separate transactional sender, not customer mailboxes. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Transactional delivery #59](https://github.com/getwinharris/agency/issues/59)
