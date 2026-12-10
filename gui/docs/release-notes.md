@@ -27,6 +27,15 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 10 December 2026, 18:14 UTC
+
+Members can open **Help** in the [shared account window](https://bapx.in/account/) and search the published guides. On desktop and phone, a custom DNS search opened the [custom domain instructions](https://docs.bapx.in/cloud-hosting/#connect-a-custom-domain), and an exact configuration setting opened the Private Core guide. The original window kept the member signed in. If the search index cannot load, Help offers the guide links. [Release and author verification](https://github.com/getwinharris/agency/pull/186#issuecomment-7595856190) · [Independent browser verification](https://github.com/getwinharris/agency/pull/186#issuecomment-7595865196)
+
+- Desktop source version `0.1.0`
+- Web revision `989dc50832d0504afa7ce83d2fe67e4b083f0fd1`
+- Image `sha256:1e1b7fd2d1a1eea619a00bb7e62a2b6f022754629ee5567fd61046e16490081d`
+- [Public web run, attempt 1](https://github.com/getwinharris/agency/actions/runs/48610669332/attempts/1) · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/48610669332/job/149392104307)
+
 ### 10 December 2026, 17:22 UTC
 
 Operators can inspect A, AAAA, CNAME, NS, MX and TXT records for nine platform names in **Admin → Domains** in the shared [account window](https://bapx.in/account/). Desktop and phone checks confirmed that operators could refresh the results and distinguish an empty record set. Members had no Admin menu and received HTTP 403. All 54 combinations of name and record type matched the web container’s recursive resolver. [Release and author verification](https://github.com/getwinharris/agency/pull/187#issuecomment-7594344978) · [Independent browser verification](https://github.com/getwinharris/agency/pull/187#issuecomment-7594352743)
