@@ -24,7 +24,7 @@ observed during copying. Finish the build before publishing. The staging step
 creates a protected copy outside the workspace before Docker opens the mount
 source. The one-shot publisher runs with network disabled and a read-only
 container filesystem. It reads that copy and writes complete revisions to the
-named release volume. The active pointer changes atomically.
+named release volume. The first publication makes the complete site directory visible in one rename. Subsequent publications verify the stored owner and change the active pointer atomically.
 Asset requests use the active revision. If a release removes an asset that an
 older open page still needs, reload the page to load the current release.
 
