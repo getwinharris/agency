@@ -1,0 +1,185 @@
+// Run through admin-staging.mjs, which supplies a loopback-only browser and store.
+const { default: assert } = await import("node:assert/strict");
+const { readFileSync } = await import("node:fs");
+const { randomBytes } = await import("node:crypto");
+const { join } = await import("node:path");
+
+const stage = process.env.BAPX_ADMIN_STAGING_DIR;
+const revision = process.env.BAPX_ADMIN_STAGING_REVISION;
+const operator = process.env.BAPX_ADMIN_STAGING_OPERATOR;
+const proof = readFileSync(join(stage, "proof"), "utf8").trim();
+const operatorPassword = readFileSync(join(stage, "operator"), "utf8").trim();
+const memberPassword = randomBytes(24).toString("hex");
+const runId = randomBytes(4).toString("hex");
+const member = ("admin-qa-" + runId) + "@example.test";
+const client = "Synthetic client " + runId;
+const note = "Disposable operator note " + runId;
+const headline = "Disposable MediaHub headline " + runId;
+const apex = "https://bapx.in";
+const legacy = "https://admin.bapx.in";
+const mediahub = "https://mediahub.bapx.in";
+const app = "https://app.bapx.in";
+const widths = {
+  desktop: { width: 1440, height: 1000 },
+  phone: { width: 390, height: 844 },
+};
+const viewport = widths[process.env.BAPX_ADMIN_STAGING_VIEWPORT];
+
+async function open(url) {
+  const tab = await browser.openOrReuseTab("about:blank", { wait: false });
+  await browser.switchTab(tab.targetId);
+  await cdp("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false });
+  await page.goto(url);
+}
+
+async function proveStage(origin) {
+  await open(origin + "/healthz");
+  const proofResult = await page.evaluate(async () => {
+    const response = await fetch("/healthz", { cache: "no-store" });
+    const health = await response.json();
+    return { origin: location.origin, proof: response.headers.get("x-bapx-admin-staging"), revision: health.revision };
+  });
+  assert.ok(proofResult.origin === origin && proofResult.proof === proof && proofResult.revision === revision,
+    "Browser did not reach the disposable staging revision at " + origin);
+}
+
+async function text(selector, value) {
+  const matched = await page.waitForFunction(({ selector, value }) =>
+    document.querySelector(selector)?.textContent.trim() === value, { selector, value }, { timeout: 8000 });
+  assert.ok(matched, selector + " did not report " + value);
+}
+
+async function api(path, expectedStatus, body) {
+  const result = await page.evaluate(async ({ path, body }) => {
+    const init = body === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+    const response = await fetch(path, { ...init, cache: "no-store", redirect: "error" });
+    return { status: response.status, body: await response.json() };
+  }, { path, body });
+  assert.equal(result.status, expectedStatus, path);
+  return result.body;
+}
+
+async function expectUrl(url) {
+  await page.waitForURL(url);
+  assert.equal(await page.evaluate(() => location.href), url);
+}
+
+async function signIn(identity, password, legacyLogin = false) {
+  await page.locator(legacyLogin ? "#username" : "#identifier").fill(identity);
+  await page.locator("#password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+await taskSpaces.useOrCreate("Admin staging operator");
+for (const origin of [apex, legacy, mediahub, app]) await proveStage(origin);
+assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport);
+
+await open(app + "/");
+await expectUrl(apex + "/sign-in/");
+assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
+for (const route of ["session", "inquiries", "mediahub"]) await api("/api/admin/" + route, 401);
+await api("/api/auth/account-overview", 401);
+await signIn(operator, operatorPassword);
+await expectUrl(apex + "/account/");
+await text("#account-identifier", operator);
+await page.getByRole("button", { name: "Admin", exact: true }).click();
+await page.getByRole("heading", { name: "Project inquiries", exact: true }).waitFor({ state: "visible" });
+assert.equal(await page.evaluate(() => location.href), apex + "/account/");
+await api("/api/admin/session", 200);
+
+await open(mediahub + "/#brief");
+await page.locator("#brief-name").fill(client);
+await page.locator("#brief-email").fill("client@example.test");
+await page.locator("#brief-organisation").fill("Disposable staging organisation");
+await page.locator("#brief-service").selectOption("Websites and commerce");
+await page.locator("#brief-budget").selectOption("Need help scoping");
+await page.locator("#brief-timeline").selectOption("Exploring options");
+await page.locator("#brief-brief").fill("Synthetic project brief used solely for the Admin staging journey.");
+await page.locator("#brief-consent").check();
+assert.ok(await page.waitForFunction(() =>
+  Date.now() - Number(document.querySelector('[name="startedAt"]').value) >= 2100, { timeout: 5000 }));
+await page.getByRole("button", { name: "Submit project brief", exact: true }).click();
+await page.getByRole("heading", { name: "Project brief submitted.", exact: true }).waitFor({ state: "visible" });
+
+await open(apex + "/account/");
+await page.getByRole("button", { name: "Admin", exact: true }).click();
+await page.getByRole("button", { name: client, exact: true }).click();
+await page.locator("#update-status").selectOption("qualified");
+await page.locator("#notes").fill(note);
+await page.getByRole("button", { name: "Save changes", exact: true }).click();
+await text("#detail-notice", "Changes saved.");
+const record = (await api("/api/admin/inquiries", 200)).find(({ name }) => name === client);
+assert.ok(record && record.status === "qualified" && record.notes === note, "Synthetic inquiry update did not persist");
+
+await page.getByRole("button", { name: "Homepage", exact: true }).click();
+await page.locator("#headline").fill(headline);
+await text("#preview-headline", headline);
+await page.getByRole("button", { name: "Publish to MediaHub", exact: true }).click();
+await text("#copy-notice", "Published to mediahub.bapx.in.");
+await page.getByRole("button", { name: "Accounts & invitations", exact: true }).click();
+const before = await api("/api/auth/account-overview", 200);
+await page.locator("#invite-email").fill(member);
+await page.getByRole("button", { name: "Create invitation", exact: true }).click();
+await text("#invite-notice", "Invitation created.");
+await text("#pending-invitation-count", String(before.pendingInvitations + 1));
+const invitation = new URL(await page.locator("#invite-link").inputValue());
+assert.ok(invitation.origin === apex && invitation.pathname === "/signup/" &&
+  /^#invite=[a-f0-9]{64}$/.test(invitation.hash), "Invalid disposable invitation");
+await open(mediahub + "/");
+await page.getByRole("heading", { name: headline, exact: true }).waitFor({ state: "visible" });
+
+await open(legacy + "/");
+await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor({ state: "visible" });
+await api("/api/admin/session", 401);
+await signIn(operator, operatorPassword, true);
+await page.getByRole("button", { name: client, exact: true }).click();
+assert.equal(await page.locator("#notes").inputValue(), note);
+await api("/api/admin/session", 200);
+await page.getByRole("button", { name: "Sign out", exact: true }).click();
+await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor({ state: "visible" });
+
+await taskSpaces.useOrCreate("Admin staging member");
+await proveStage(apex);
+await open(invitation.href);
+await page.locator("#password").fill(memberPassword);
+await page.locator("#confirm-password").fill(memberPassword);
+await page.getByRole("button", { name: "Create account", exact: true }).click();
+await expectUrl(apex + "/account/");
+await text("#account-identifier", member);
+assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
+assert.equal(await page.locator("#admin-workspace").isVisible(), false);
+assert.equal((await api("/api/auth/session", 200)).role, "member");
+for (const route of ["session", "inquiries", "mediahub"]) await api("/api/admin/" + route, 403);
+await api("/api/auth/account-overview", 403);
+await api("/api/admin/inquiries/" + record.id, 403, { updatedAt: record.updatedAt, status: "closed", notes: "denied" });
+await api("/api/admin/mediahub", 403, { headline: "denied", briefIntro: "denied", updatedAt: null });
+await page.getByRole("button", { name: "Sign out", exact: true }).click();
+await expectUrl(apex + "/sign-in/");
+await api("/api/admin/inquiries", 401);
+await open(invitation.href);
+await page.locator("#password").fill(memberPassword);
+await page.locator("#confirm-password").fill(memberPassword);
+await page.getByRole("button", { name: "Create account", exact: true }).click();
+await text("#account-status", "This invitation is invalid or expired.");
+await api("/api/auth/session", 401);
+await open(apex + "/sign-in/?returnTo=" + encodeURIComponent("https://unknown.example.test/"));
+await signIn(member, memberPassword);
+await expectUrl(apex + "/account/");
+await text("#account-identifier", member);
+assert.equal((await api("/api/auth/session", 200)).role, "member");
+assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
+
+await taskSpaces.useOrCreate("Admin staging operator");
+await open(apex + "/account/");
+await page.getByRole("button", { name: "Admin", exact: true }).click();
+await page.getByRole("button", { name: "Accounts & invitations", exact: true }).click();
+await text("#registered-member-count", String(before.registeredMembers + 1));
+await text("#pending-invitation-count", String(before.pendingInvitations));
+const after = (await api("/api/admin/inquiries", 200)).find(({ id }) => id === record.id);
+assert.ok(after && after.status === "qualified" && after.notes === note, "Denied inquiry edit changed the record");
+assert.equal((await api("/api/admin/mediahub", 200)).headline, headline);
+console.log("Admin staging passed " + revision + " at " + viewport.width + "×" + viewport.height);
