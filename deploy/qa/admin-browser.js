@@ -79,8 +79,25 @@ await taskSpaces.useOrCreate("Admin staging operator");
 for (const origin of [apex, legacy, mediahub, app, docs]) await proveStage(origin);
 assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport);
 
+for (const site of [apex, docs, mediahub]) {
+  await open(site + "/");
+  const visibleSignup = () => [...document.querySelectorAll('header a[href="https://bapx.in/signup/"]')]
+    .some(link => link.checkVisibility() && (!link.closest("details") || link.closest("details").open));
+  if (!await page.evaluate(visibleSignup)) await page.locator("header details summary").click();
+  assert.ok(await page.evaluate(visibleSignup));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.getByRole("link", { name: "Create account", exact: true }).click();
+  await expectUrl(apex + "/signup/");
+}
+
 await open(app + "/");
 await expectUrl(apex + "/sign-in/");
+await page.getByRole("link", { name: "Create account", exact: true }).click();
+await expectUrl(apex + "/signup/");
+await text("#account-status", "Signup currently requires an invitation. Open your invitation link to create your account.");
+await page.getByRole("link", { name: "Sign in", exact: true }).click();
+await expectUrl(apex + "/sign-in/");
+
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 for (const route of ["session", "inquiries", "mediahub", "websites"]) await api("/api/admin/" + route, 401);
 await api("/api/auth/account-overview", 401);
@@ -159,6 +176,9 @@ await text("#account-identifier", member);
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 assert.equal(await page.locator("#admin-workspace").isVisible(), false);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
+assert.ok(await page.locator("header nav[aria-label='Account navigation'] #show-account").isVisible());
+assert.ok(await page.locator("header nav a[href='https://docs.bapx.in/#guide-search']").isVisible());
+
 for (const route of ["session", "inquiries", "mediahub", "websites"]) await api("/api/admin/" + route, 403);
 await api("/api/auth/account-overview", 403);
 await api("/api/admin/inquiries/" + record.id, 403, { updatedAt: record.updatedAt, status: "closed", notes: "denied" });
@@ -177,6 +197,9 @@ await signIn(member, memberPassword);
 await expectUrl(apex + "/account/");
 await text("#account-identifier", member);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
+assert.ok(await page.locator("header nav[aria-label='Account navigation'] #show-account").isVisible());
+assert.ok(await page.locator("header nav a[href='https://docs.bapx.in/#guide-search']").isVisible());
+
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 
 await cdp("Network.enable");
