@@ -458,6 +458,99 @@ fn signup_routes(signup: Option<Arc<signup_service::Signup>>) -> Router<Arc<Site
         .layer(middleware::from_fn(guard))
 }
 
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+pub(super) fn desktop_routes() -> Router<Arc<Site>> {
+    Router::new()
+        .route("/desktop", get(desktop_pending).post(desktop_confirm))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn(guard))
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+async fn desktop_pending(
+    State(site): State<Arc<Site>>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, Failure> {
+    let pairing = site.desktop_pairing.as_ref().ok_or(MISSING)?;
+    let principal = site
+        .accounts
+        .as_ref()
+        .ok_or(UNAVAILABLE)?
+        .principal(&headers)
+        .ok_or(SIGN_IN)?;
+    if principal.role == Role::Member
+        && let Some(token) = super::desktop_pairing::handle(&headers)
+        && pairing.exchange.pending(token).map_err(|_| UNAVAILABLE)?
+    {
+        let confirmation =
+            super::desktop_pairing::confirmation_id(token, &session_key(&headers).ok_or(SIGN_IN)?);
+        return Ok(Json(json!({"pending": true, "confirmation": confirmation})));
+    }
+    Ok(Json(json!({"pending": false})))
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DesktopConfirm {
+    confirmation: String,
+}
+
+#[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+async fn desktop_confirm(
+    State(site): State<Arc<Site>>,
+    headers: HeaderMap,
+    request: Result<Json<DesktopConfirm>, JsonRejection>,
+) -> Result<Response, Failure> {
+    if site.desktop_pairing.is_none() {
+        return Err(MISSING);
+    }
+    let Json(request) = request.map_err(|_| INVALID)?;
+    work(site, move |site, accounts| {
+        use super::{desktop_exchange, desktop_pairing};
+        let pairing = site.desktop_pairing.as_ref().ok_or(MISSING)?;
+        let principal = accounts.principal(&headers).ok_or(SIGN_IN)?;
+        if principal.role != Role::Member {
+            return Err(FORBIDDEN);
+        }
+        let token = desktop_pairing::handle(&headers).ok_or(MISSING)?;
+        let confirmation =
+            desktop_pairing::confirmation_id(token, &session_key(&headers).ok_or(SIGN_IN)?);
+        if !crate::api::same_token(&request.confirmation, &confirmation) {
+            return Err(MISSING);
+        }
+        let active = pairing.exchange.pending(token).map_err(|_| UNAVAILABLE)?;
+        if !active {
+            return Err(MISSING);
+        }
+        if pairing
+            .approved_workspace(&principal.id)
+            .map_err(|_| UNAVAILABLE)?
+            .is_none()
+        {
+            return Err(FORBIDDEN);
+        }
+        let member = desktop_exchange::Member {
+            id: principal.id,
+            email: principal.identifier,
+        };
+        let callback =
+            pairing
+                .exchange
+                .confirm(token, member)
+                .map_err(|failure| match failure {
+                    desktop_exchange::ExchangeFailure::Invalid => MISSING,
+                    _ => UNAVAILABLE,
+                })?;
+        Ok((
+            [(header::SET_COOKIE, desktop_pairing::cookie("", 0))],
+            Json(json!({"callback": callback})),
+        )
+            .into_response())
+    })
+    .await
+}
+
 async fn guard(request: axum::extract::Request, next: Next) -> Response {
     let headers = request.headers();
     let valid_host =
@@ -607,16 +700,25 @@ async fn sign_up(
     .await
 }
 
-async fn session(
-    State(site): State<Arc<Site>>,
-    headers: HeaderMap,
-) -> Result<Json<Principal>, Failure> {
-    site.accounts
+async fn session(State(site): State<Arc<Site>>, headers: HeaderMap) -> Result<Response, Failure> {
+    let principal = site
+        .accounts
         .as_ref()
         .ok_or(UNAVAILABLE)?
         .principal(&headers)
-        .map(Json)
-        .ok_or(SIGN_IN)
+        .ok_or(SIGN_IN)?;
+    let response = Json(principal).into_response();
+    #[cfg(all(target_os = "linux", feature = "desktop-pairing-staging"))]
+    let response = if site.desktop_pairing.is_some() {
+        let mut response = response;
+        response
+            .headers_mut()
+            .insert("x-bapx-desktop-pairing", HeaderValue::from_static("1"));
+        response
+    } else {
+        response
+    };
+    Ok(response)
 }
 
 async fn sign_out(State(site): State<Arc<Site>>, headers: HeaderMap) -> Result<Response, Failure> {

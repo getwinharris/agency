@@ -96,6 +96,11 @@ export function accountPages(): Record<string, string> {
           <dt>Signed in as</dt>
           <dd id="account-identifier"></dd>
         </dl>
+        <section id="desktop-pairing" aria-labelledby="desktop-pairing-heading" hidden>
+          <h2 id="desktop-pairing-heading">Connect bapX Agents</h2>
+          <p class="account-help">Continue if you started this request from the bapX Agents app on this device.</p>
+          <button class="button button-primary" id="confirm-desktop" type="button">Connect this app</button>
+        </section>
         <a href="https://docs.bapx.in/private-core/">Set up bapX Agents</a>
         <button class="button button-secondary" id="account-sign-out" type="button">Sign out</button>
       </div>`),

@@ -37,6 +37,11 @@ jobs:
           cargo test --locked --all-targets
           cargo build --locked
           cargo clippy --locked --features signup-smtp-staging --example signup-smtp-staging -- -D warnings
+      - name: Desktop pairing preview checks
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo clippy --locked --features desktop-pairing-staging --example desktop-pairing-staging -- -D warnings
+          cargo test --locked --features desktop-pairing-staging --lib web::
       - name: Disposable business sandbox checks
         run: |
           docker pull node:24-alpine
