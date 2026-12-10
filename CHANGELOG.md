@@ -4,6 +4,10 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Document the verified web rollouts and the remaining native acceptance for a Mac agent handing work to a linked Cloud child.
+- Prepare bapX bug and feature drafts in the GitHub panel, with duplicate review and explicit submission on GitHub. Track native candidate checks separately from public availability (#168).
+- Scope Cloudroom environment changes to the active verified provider account. Reject stale account changes before saving (#164).
+
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 
 - Add read-only local `bapx-cli project doctor --json` with the `room-cli` alias to report the Git checkout and generated inventory health.
