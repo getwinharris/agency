@@ -108,7 +108,7 @@
 }
 
 #guide-search-controls label { display: block; font-weight: 600; margin-bottom: .4rem; }
-#guide-search {
+#guide-query {
   width: min(100%, 32rem);
   min-height: 2.75rem;
   padding: .6rem .8rem;

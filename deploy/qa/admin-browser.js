@@ -174,9 +174,32 @@ await text("#account-identifier", member);
 assert.equal((await api("/api/auth/session", 200)).role, "member");
 assert.equal(await page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
 
+await cdp("Network.enable");
+await cdp("Network.setCacheDisabled", { cacheDisabled: true });
+await cdp("Network.setBlockedURLs", { urls: ["*guide-search.js*"] });
 await page.getByRole("link", { name: "Search bapX help" }).click();
 await expectUrl(docs + "/#guide-search");
+assert.equal(await page.locator("#guide-search-fallback").isVisible(), true);
+assert.equal(await page.locator("#guide-search-controls").isVisible(), false);
+assert.equal(await page.getByRole("link", { name: "Cloud hosting help", exact: true }).first().isVisible(), true);
+await cdp("Network.setBlockedURLs", { urls: [] });
+await page.goto(docs + "/cloud-hosting/");
+await page.goto(docs + "/#guide-search");
+await expectUrl(docs + "/#guide-search");
 const search = page.getByRole("searchbox", { name: "Search the guides" });
+await search.waitFor({ state: "visible" });
+// Hold one index request until the browser aborts it. The next query should retry.
+await page.evaluate(() => {
+  const originalFetch = window.fetch;
+  window.fetch = (resource, options) => {
+    if (resource !== "/guide-index.json") return originalFetch(resource, options);
+    window.fetch = originalFetch;
+    return new Promise((_, reject) => options.signal?.addEventListener("abort",
+      () => reject(options.signal.reason), { once: true }));
+  };
+});
+await search.fill("delayed-index");
+await text("#search-status", "Search is unavailable. Choose a guide from the documentation menu or edit your search to retry.");
 await search.fill("no-such-guide-qa");
 await text("#search-status", "No matching sections.");
 await search.fill("custom DNS");

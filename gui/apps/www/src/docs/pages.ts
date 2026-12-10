@@ -34,10 +34,11 @@ function home() {
   <h1>bapX Agents documentation</h1>
   <p>Find help for your bapX account and hosted websites, or set up native coding agents on a private Linux Core.</p>
   <p>See the <a href="/release-notes/">release changelog</a> for verified web releases and desktop download availability.</p>
-  <section aria-label="Guide search">
+  <section id="guide-search" aria-label="Guide search">
+    <p id="guide-search-fallback">Guide search is unavailable. Choose a guide from the documentation menu.</p>
     <div id="guide-search-controls" hidden>
-      <label for="guide-search">Search the guides</label>
-      <input type="search" id="guide-search" maxlength="160" autocomplete="off" placeholder="Try Websites, DNS or mailboxes">
+      <label for="guide-query">Search the guides</label>
+      <input type="search" id="guide-query" maxlength="160" autocomplete="off" placeholder="Try Websites, DNS or mailboxes">
       <p id="search-status" role="status"></p>
       <ul id="search-results"></ul>
     </div>

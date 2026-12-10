@@ -1,10 +1,10 @@
-const search = document.querySelector("#guide-search");
+const search = document.querySelector("#guide-query");
 const results = document.querySelector("#search-results");
 const status = document.querySelector("#search-status");
 let index;
 
 async function loadSections() {
-  const response = await fetch("/guide-index.json");
+  const response = await fetch("/guide-index.json", { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("Guide index unavailable");
   return response.json();
 }
@@ -44,10 +44,11 @@ async function showMatches() {
     status.textContent = matches.length > items.length ? `Showing ${items.length} of ${matches.length} sections.` :
       matches.length ? `${matches.length} matching section${matches.length === 1 ? "" : "s"}.` : "No matching sections.";
   } catch {
-    if (search.value.trim().toLowerCase() === query) status.textContent = "Search is unavailable. Browse the guides below or try again.";
+    if (search.value.trim().toLowerCase() === query) status.textContent = "Search is unavailable. Choose a guide from the documentation menu or edit your search to retry.";
   }
 }
 
 document.querySelector("#guide-search-controls").hidden = false;
+document.querySelector("#guide-search-fallback").hidden = true;
 search.addEventListener("input", showMatches);
 if (location.hash === "#guide-search") search.focus();
