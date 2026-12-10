@@ -92,7 +92,9 @@ assert.equal(await page.evaluate(() => location.href), apex + "/account/");
 await api("/api/admin/session", 200);
 await page.getByRole("button", { name: "Websites", exact: true }).click();
 await text("#website-revision", "No release published");
-assert.equal(await page.locator("#open-published-site").isVisible(), false);
+const publishedSiteLink = page.locator("#open-published-site");
+assert.equal(await publishedSiteLink.count(), 1);
+assert.equal(await publishedSiteLink.isVisible(), false);
 
 await open(mediahub + "/#brief");
 await page.locator("#brief-name").fill(client);
