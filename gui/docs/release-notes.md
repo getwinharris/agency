@@ -27,6 +27,40 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 10 December 2026, 15:08 UTC
+
+Operators can open Websites in the shared [account window](https://bapx.in/account/)
+to see the hosting pilot’s hostname and selected release. The panel identifies
+historical releases that predate per-release ownership records. The live
+browser check confirmed that members have no Admin menu and receive HTTP 403
+on the Websites API. Signed-out visitors receive HTTP 401.
+[Websites release and author verification](https://github.com/getwinharris/agency/pull/179#issuecomment-7590510562) ·
+[Independent operator verification](https://github.com/getwinharris/agency/pull/179#issuecomment-7590496589) ·
+[Independent member verification](https://github.com/getwinharris/agency/pull/179#issuecomment-7590536048)
+
+The [published pilot](https://sandbox-check.app.bapx.in/) served its page
+and logo. Its links opened the homepage and Docs on desktop and phone.
+Git-based customer publishing was rehearsed in isolated staging. Self-service
+publishing and custom-domain onboarding remain pending.
+[Pilot release and author verification](https://github.com/getwinharris/agency/pull/178#issuecomment-7590495883) ·
+[Independent pilot verification](https://github.com/getwinharris/agency/pull/178#issuecomment-7590511567)
+
+Public [signup](https://bapx.in/signup/) continues to require an invitation.
+A private staging test verified delivery to a controlled VPS inbox, one-time
+redemption and recovery after failed delivery. External email delivery and
+public email-code signup remain pending.
+[Signup release and author verification](https://github.com/getwinharris/agency/pull/176#issuecomment-7590517546) ·
+[Independent signup verification](https://github.com/getwinharris/agency/pull/176#issuecomment-7590495140)
+
+The first production image containing all three changes served
+`6b7cccdea1c4172a9256d8d70fbca981a8dbbbb2` on the apex, www, App,
+Docs, MediaHub and legacy Admin. The earlier pilot and Websites deployment
+attempts timed out connecting to the VPS over SSH.
+
+- Desktop source version `0.1.0`
+- Image `sha256:0d6b0cc823cdfa058ea5ee8dd75ceaa9e2dc3e94011d9d27a19a01e9b3dcfb29`
+- [Public web run, attempt 1](https://github.com/getwinharris/agency/actions/runs/48569042088/attempts/1) · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/48569042088/job/149257263755)
+
 ### 10 December 2026, 14:23 UTC
 
 The [cloud pricing page](https://bapx.in/pricing/) now lists Smart at ₹500,
@@ -230,8 +264,6 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 - [Exact-main web build and registry publish](https://github.com/getwinharris/agency/actions/runs/45898407724/job/140177950575) · [App checks](https://github.com/getwinharris/agency/actions/runs/45898407743) · [Core checks](https://github.com/getwinharris/agency/actions/runs/45898407828), all attempt 1
 
 ## Pending
-
-- The signed-in operator’s Websites panel shows the hosting pilot’s selected release. Public browser acceptance is pending. [Hosting pilot](https://github.com/getwinharris/agency/issues/121)
 
 - **Local project doctor.** The source CLI adds a read-only JSON diagnostic
   for the current Git checkout and its local project inventory. It does not
