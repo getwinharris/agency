@@ -144,6 +144,7 @@ try {
     "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
     "--tmpfs", "/var/lib/bapx-web:rw,size=32m,uid=10001,gid=10001,mode=0700",
     "--env", "BAPX_WEB_LISTEN=127.0.0.1:0",
+    "--env", "BAPX_SITE_RELEASE_ROOT=/var/lib/bapx-sites",
     "--env", "BAPX_ADMIN_USERNAME=" + operator,
     "--env", "BAPX_ADMIN_PASSWORD_FILE=/run/secrets/staging-admin",
     "--mount", "type=bind,source=" + passwordFile + ",destination=/run/secrets/staging-admin,readonly",

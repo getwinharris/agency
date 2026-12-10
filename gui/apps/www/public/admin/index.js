@@ -163,6 +163,8 @@ async function loadWebsites() {
     if (!current()) return;
     byId("website-hostname").textContent = result.hostname;
     byId("website-revision").textContent = result.revision ?? "No release published";
+    const publishedSite = byId("open-published-site");
+    publishedSite.hidden = !result.revision || result.hostname !== publishedSite.hostname;
     byId("website-release").hidden = false;
     notice("websites-status", result.grantConfirmed === false ? "This historical release predates per-release ownership records." : "");
   } catch (error) {
