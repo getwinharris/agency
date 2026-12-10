@@ -27,6 +27,19 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 10 December 2026, 14:37 IST
+
+Added `app.bapx.in` as a first-party HTTPS entry to the shared bapX account
+window. Guest visits reach the canonical account, sign-in, and invitation
+signup pages; the host exposes no separate Admin or agent API. Browser checks
+also confirmed that the approved customer publishing pilot remains isolated.
+The original route change is [PR #118](https://github.com/getwinharris/agency/pull/118).
+
+- Desktop source version `0.1.0`
+- Served SHA `54326cba33eec27c4635f6f577eef924429cb110`
+- Image `sha256:4c975ce201c25652deea251ee6b1d0519ddfc4908676a326bf7c1bd8c48e0ae7`
+- [Current exact-main deployment](https://github.com/getwinharris/agency/actions/runs/46842745862), attempt 1 · [Original App deployment](https://github.com/getwinharris/agency/actions/runs/46033724263), attempt 1 · [Independent six-host browser acceptance](https://github.com/getwinharris/agency/pull/118#issuecomment-7580512511)
+
 ### 30 November 2026, 12:49 IST
 
 The checkout CLI and CI now use the same public web release check. The release
