@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Retry a timed-out initial production SSH connection once on a fresh GitHub Actions runner.
+
 - Show the static hosting pilot’s assigned hostname and selected publication in the signed-in operator’s Websites panel.
 
 - Update planned Smart, Pro and Max monthly Cloud pricing and mailbox allowances. Paid checkout remains pending.
