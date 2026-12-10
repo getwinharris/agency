@@ -78,6 +78,15 @@ fn connection_id(token: &str) -> Option<String> {
     })
 }
 
+fn bearer_id(headers: &HeaderMap) -> Option<String> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let (scheme, token) = values.next()?.to_str().ok()?.split_once(' ')?;
+    if values.next().is_some() || !scheme.eq_ignore_ascii_case("Bearer") {
+        return None;
+    }
+    connection_id(token.trim_start_matches(' '))
+}
+
 fn directory(data: &Path, create: bool) -> io::Result<PathBuf> {
     let dir = data.join("site-connectors");
     if create {
@@ -153,12 +162,26 @@ pub fn cli(args: &[String]) -> io::Result<()> {
     }
 }
 
-fn read_grant(data: &Path, id: &str) -> io::Result<Connection> {
-    let dir = directory(data, false)?;
-    let file = OpenOptions::new()
+fn read_grant(data: &Path, id: &str) -> io::Result<Option<Connection>> {
+    let dir = match directory(data, false) {
+        Ok(dir) => dir,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            // A healthy data volume starts without a grant directory.
+            fs::metadata(data)?;
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    let file = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(dir.join(id))?;
+        .open(dir.join(id))
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.raw_os_error() == Some(libc::ELOOP) => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let m = file.metadata()?;
     // SAFETY: geteuid takes no arguments or pointers.
     if !m.is_file()
@@ -167,18 +190,17 @@ fn read_grant(data: &Path, id: &str) -> io::Result<Connection> {
         || m.mode() & 0o077 != 0
         || m.len() > MAX_GRANT
     {
-        return Err(io::Error::other("invalid connector grant"));
+        return Ok(None);
     }
     let mut bytes = Vec::new();
     file.take(MAX_GRANT + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_GRANT {
-        return Err(io::Error::other("invalid connector grant"));
+        return Ok(None);
     }
-    let grant: Connection = serde_json::from_slice(&bytes)?;
-    if grant.expires <= now()? {
-        return Err(io::Error::other("expired connector grant"));
-    }
-    Ok(grant)
+    let Ok(grant) = serde_json::from_slice::<Connection>(&bytes) else {
+        return Ok(None);
+    };
+    Ok((grant.expires > now()?).then_some(grant))
 }
 
 pub(super) fn routes() -> Router<Arc<Site>> {
@@ -296,24 +318,20 @@ async fn request(
         )
             .into_response()
     };
-    let mut auth = headers.get_all(header::AUTHORIZATION).iter();
-    let Some(id) = auth
-        .next()
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .and_then(connection_id)
-    else {
+    let Some(id) = bearer_id(&headers) else {
         return unauthorized();
     };
-    if auth.next().is_some() {
-        return unauthorized();
-    }
     let response = tokio::task::spawn_blocking(move || {
         let Some(data) = site.inquiries.parent() else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let Ok(grant) = read_grant(data, &id) else {
-            return unauthorized();
+        let grant = match read_grant(data, &id) {
+            Ok(Some(grant)) => grant,
+            Ok(None) => return unauthorized(),
+            Err(error) => {
+                eprintln!("site connector grant store unavailable: {}", error.kind());
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
         };
         if headers
             .get("mcp-protocol-version")
@@ -334,6 +352,7 @@ async fn request(
 mod tests {
     use super::*;
     use crate::web::{router, tests::Fixture};
+    use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]
     async fn private_connection_reads_only_its_current_published_revision() {
@@ -407,6 +426,43 @@ mod tests {
                 .status(),
             StatusCode::BAD_REQUEST
         );
+        let header_variant = |value: String| {
+            client
+                .post(&url)
+                .header("Host", APEX)
+                .header(header::AUTHORIZATION, value)
+                .json(&json!({"jsonrpc":"2.0","id":1,"method":"ping"}))
+        };
+        assert_eq!(
+            header_variant(format!("bEaReR   {auth}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            header_variant(format!("Basic {auth}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            header_variant(format!("Bearer {auth}"))
+                .header(header::AUTHORIZATION, format!("Bearer {auth}"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o750)).unwrap();
+        let unavailable = post("ping", json!({})).send().await.unwrap();
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(unavailable.headers()[header::CACHE_CONTROL], "no-store");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
         let call = || post("tools/call", json!({"name":TOOL,"arguments":{}}));
         let rpc = |response: reqwest::Response| async { response.json::<Value>().await.unwrap() };
         assert_eq!(
