@@ -112,6 +112,12 @@ test("checkout CLI preserves generated outputs and rejects drift without writing
     expectFailure("check", /Update the architecture map for core\/src\/web\/admin\.rs/);
     write(admin, routes);
 
+    const mail = "core/src/web/signup_service/configured.rs";
+    const mailConfig = read(mail);
+    write(mail, mailConfig.replace("for_public_accounts(", "unlisted_sender("));
+    expectFailure("check", /Update the architecture map for core\/src\/web\/signup_service\/configured\.rs/);
+    write(mail, mailConfig);
+
     const dockerfile = inventory.release.image;
     const image = read(dockerfile);
     write(dockerfile, image.replace(/^COPY gui\/README\.md README\.md\n/m, ""));

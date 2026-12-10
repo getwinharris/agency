@@ -45,6 +45,8 @@ flowchart TD
     briefs["MediaHub brief intake · core/src/web/inquiry.rs"]
     adminApi["Admin sign-in and authenticated API · core/src/web/admin.rs"]
     dnsRecords["Platform DNS records · core/src/web/admin/domains.rs"]
+    accountMail["Explicit account mail configuration · core/src/web/signup_service/configured.rs"]
+    accountSmtp["Authenticated account SMTP · core/src/web/signup_service/smtp.rs"]
     accountApi["Apex signup, role checks and sign-in · core/src/web/accounts.rs"]
     staticPilot["Published assets · core/src/web/published.rs"]
     webData["Private writable volume · accounts, briefs, notes and published copy"]
@@ -60,6 +62,9 @@ flowchart TD
     webRuntime --> adminApi
     adminApi -->|"Query configured recursive resolver"| dnsRecords
     webRuntime --> accountApi
+    accountApi -->|"Optional private file"| accountMail
+    accountMail -->|"Valid public account policy"| accountSmtp
+    accountMail -->|"Stable proof ledger"| webData
     webRuntime --> staticPilot
     briefs -->|"Persist accepted briefs"| webData
     adminApi -->|"Read briefs and update operator data"| webData

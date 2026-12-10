@@ -329,6 +329,8 @@ flowchart TD
     briefs["MediaHub brief intake · core/src/web/inquiry.rs"]
     adminApi["Admin sign-in and authenticated API · core/src/web/admin.rs"]
     dnsRecords["Platform DNS records · core/src/web/admin/domains.rs"]
+    accountMail["Explicit account mail configuration · core/src/web/signup_service/configured.rs"]
+    accountSmtp["Authenticated account SMTP · core/src/web/signup_service/smtp.rs"]
     accountApi["Apex signup, role checks and sign-in · core/src/web/accounts.rs"]
     staticPilot["Published assets · core/src/web/published.rs"]
     webData["Private writable volume · accounts, briefs, notes and published copy"]
@@ -344,6 +346,9 @@ flowchart TD
     webRuntime --> adminApi
     adminApi -->|"Query configured recursive resolver"| dnsRecords
     webRuntime --> accountApi
+    accountApi -->|"Optional private file"| accountMail
+    accountMail -->|"Valid public account policy"| accountSmtp
+    accountMail -->|"Stable proof ledger"| webData
     webRuntime --> staticPilot
     briefs -->|"Persist accepted briefs"| webData
     adminApi -->|"Read briefs and update operator data"| webData
@@ -448,6 +453,10 @@ function outputs() {
     "return cloudroom::business_sandbox::serve(policy.as_ref()).await;"]);
   requireSource("core/src/web/admin.rs", ["mod domains;",
     '.route("/domains", get(domains::catalog))', '.route("/domains/{name}/{kind}", get(domains::lookup))']);
+  requireSource(dockerfile, ["--features account-mail --bin cloudroom"]);
+  requireSource(rustWeb, ["BAPX_ACCOUNT_MAIL_CONFIG_FILE", "accounts::configured_routes("]);
+  requireSource("core/src/web/signup_service/configured.rs", ["private_config::read(", "for_public_accounts(", "Setup::Enabled"]);
+  requireSource("core/src/web/signup_service/smtp.rs", ["fn for_public_accounts(", "Recipients::PublicAccounts"]);
   requireSource("core/src/web/admin/domains.rs", ["TokioResolver::builder_tokio()", "resolver.lookup("]);
   requireSource(driver, ["gh run download", 'check_public "$sha"', "restore_pending"]);
   return [
