@@ -70,6 +70,7 @@ Additional workspace storage costs ₹100 per GB per month and each separate
 1 GB mailbox costs ₹100 per month. Paid checkout remains closed.
 
 All six first-party hosts served `2ef5cb480376248c9968da55fcb62269c3214840`.
+The desktop package source version at this revision was `0.1.0`.
 The first deployment attempt timed out connecting to the VPS over SSH.
 The second attempt deployed the same verified image,
 `sha256:fb6b801940810ed5ab632e7e60d50df1e778e4d516661de2757ef55bac04d407`.
