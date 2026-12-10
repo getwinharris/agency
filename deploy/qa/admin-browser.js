@@ -221,7 +221,11 @@ await page.evaluate(() => {
     return Promise.resolve(new Response("{", { headers: { "Content-Type": "application/json" } }));
   };
 });
-await search.fill("invalid-index");
+await page.evaluate(() => {
+  const field = document.querySelector("#guide-query");
+  field.value = "invalid-index";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
 await text("#search-status", "Search is unavailable. Choose a guide from the documentation menu or edit your search to retry.");
 await search.fill("no-such-guide-qa");
 await text("#search-status", "No matching sections.");
