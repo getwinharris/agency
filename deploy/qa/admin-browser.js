@@ -184,7 +184,13 @@ await page.locator("#organization-name").fill(organizationName);
 await page.locator("#business-details").fill(businessDetails);
 await page.getByRole("button", { name: "Save business profile" }).click();
 await text("#profile-status", "Business profile saved.");
-assert.deepEqual((await api("/api/auth/business-profile", 200)).profile, { organizationName, businessDetails });
+const savedProfile = await api("/api/auth/business-profile", 200);
+assert.deepEqual(savedProfile.profile, { organizationName, businessDetails });
+assert.equal(savedProfile.revision, 1);
+await api("/api/auth/business-profile", 409, { accountId: profile.accountId, expectedRevision: null, organizationName, businessDetails: "Stale edit" });
+const duplicate = await api("/api/auth/business-profile", 200, { accountId: profile.accountId, expectedRevision: null, organizationName, businessDetails });
+assert.equal(duplicate.state, "unchanged");
+assert.equal(duplicate.revision, savedProfile.revision);
 await api("/api/auth/business-profile", 409, { accountId: "different-account", organizationName, businessDetails });
 for (const fields of [
   { organizationName: " " },
@@ -302,6 +308,33 @@ await domainResult.click();
 await expectUrl(docs + "/cloud-hosting/#connect-a-custom-domain");
 assert.ok(await page.getByRole("heading", { name: "Connect a custom domain" }).isVisible());
 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+// Hold an actual authenticated GET after the server responds, then sign out
+// before the page receives it. The stale response must never fill the form.
+await open(apex + "/healthz");
+const intercept = await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const response = await originalFetch(...args);
+    if (args[0] === "/api/auth/business-profile" && !args[1]?.method) {
+      await new Promise(resolve => { window.resumeProfileRead = resolve; });
+    }
+    return response;
+  };
+` });
+await page.goto(apex + "/account/");
+assert.ok(await page.waitForFunction(() => typeof window.resumeProfileRead === "function"));
+assert.equal(await page.locator("#organization-name").inputValue(), "");
+const signedOut = await page.evaluate(async () => {
+  const response = await fetch("/api/auth/sign-out", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  });
+  window.resumeProfileRead();
+  return response.status;
+});
+assert.equal(signedOut, 204);
+await expectUrl(apex + "/sign-in/");
+await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier: intercept.identifier });
 
 await taskSpaces.useOrCreate("Admin staging operator");
 await open(apex + "/account/");

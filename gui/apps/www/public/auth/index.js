@@ -21,6 +21,10 @@ async function request(path, data) {
     error.status = response.status;
     throw error;
   }
+  if (path === "sign-in" || path === "signup" || path === "sign-out") {
+    // Notify other bapX account windows without sharing credentials or identity.
+    try { localStorage.setItem("bapx.session-change", crypto.randomUUID()); } catch {}
+  }
   return payload;
 }
 
@@ -265,8 +269,20 @@ async function showBusinessProfile(accountId) {
   const name = byId("organization-name");
   const details = byId("business-details");
   const save = form.querySelector("button");
+  let revision = null;
+  async function sameSession() {
+    const latest = await request("session");
+    if (latest.id === accountId && latest.role === "member") return true;
+    section.hidden = true;
+    location.reload();
+    return false;
+  }
   function showError(error) {
-    if (error.status === 401) location.replace("/sign-in/");
+    if (error.status === 401) {
+      section.hidden = true;
+      location.replace("/sign-in/");
+      return;
+    }
     feedback.textContent = error.status ? error.message : "Could not reach bapX. Try again.";
     feedback.classList.add("account-error");
   }
@@ -277,6 +293,8 @@ async function showBusinessProfile(accountId) {
       location.reload();
       return;
     }
+    if (!await sameSession()) return;
+    revision = current.revision;
     if (current.profile) {
       name.value = current.profile.organizationName;
       details.value = current.profile.businessDetails;
@@ -294,13 +312,17 @@ async function showBusinessProfile(accountId) {
     feedback.textContent = "";
     try {
       const saved = await request("business-profile", {
-        accountId, organizationName: name.value, businessDetails: details.value,
+        accountId, expectedRevision: revision, organizationName: name.value, businessDetails: details.value,
       });
-      name.value = saved.organizationName;
-      details.value = saved.businessDetails;
+      if (!await sameSession()) return;
+      revision = saved.revision;
+      name.value = saved.profile.organizationName;
+      details.value = saved.profile.businessDetails;
       heading.textContent = "Your business profile";
-      feedback.classList.remove("account-error");
-      feedback.textContent = "Business profile saved.";
+      const uncertain = saved.state === "durabilityUnconfirmed";
+      feedback.classList.toggle("account-error", uncertain);
+      if (uncertain) feedback.textContent = "Changes are visible, but durable storage could not be confirmed. Reload to verify.";
+      else feedback.textContent = saved.state === "unchanged" ? "Business profile is up to date." : "Business profile saved.";
     } catch (error) {
       showError(error);
     } finally {
@@ -310,6 +332,12 @@ async function showBusinessProfile(accountId) {
 }
 
 async function showAccount() {
+  addEventListener("storage", (event) => {
+    if (event.key === "bapx.session-change") {
+      byId("account-details").hidden = true;
+      location.reload();
+    }
+  });
   message("Checking your session…");
   const adminButton = byId("show-admin");
   byId("show-account").addEventListener("click", () => displayManagement(false));
