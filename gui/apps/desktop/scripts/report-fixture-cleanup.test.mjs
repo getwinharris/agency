@@ -35,6 +35,18 @@ test("Windows distinguishes a completed supervisor from a failed or interrupted 
   }
 });
 
+test("a failed Windows job releases output pipes inherited by its fixtures", async () => {
+  const released = [];
+  const child = Object.assign(fixtureChild(), {
+    exitCode: 1,
+    stdout: { destroy: () => released.push("stdout") },
+    stderr: { destroy: () => released.push("stderr") },
+    unref: () => released.push("process"),
+  });
+  await assert.rejects(stopReportFixtureChild(child, { platform: "win32" }), /did not confirm shutdown/);
+  assert.deepEqual(released, ["stdout", "stderr", "process"]);
+});
+
 test("Windows stops a running launcher and descendant before removing fixture data", {
   skip: process.platform !== "win32",
   timeout: 30_000,

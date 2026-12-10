@@ -28,6 +28,11 @@ export async function stopReportFixtureChild(child, { platform = process.platfor
     if (child.exitCode === null && child.signalCode === null) child.stdin.end();
     if (!(await waitForChildExit(child, 12_000)) || child.exitCode !== 0) {
       const detail = child.tail?.trim();
+      // A failed job can still own inherited pipe handles. Preserve the
+      // workspace and let the driver report the failure within its deadline.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref?.();
       throw new Error(`Windows report QA job did not confirm shutdown (${child.exitCode}/${child.signalCode}).${detail ? `\n${detail}` : ""}`,
         { cause: child.stopPipeError });
     }
