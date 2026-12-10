@@ -119,8 +119,14 @@ async function verifyWeb(origin, revision) {
     if (/127\.0\.0\.1:18819|data-landing-tour/.test(homepage.toString())) {
       throw new Error(`${host}/: unexpected local workspace fixture.`);
     }
-    await page(host, "/download/", ["Get the bapX app", 'href="/pricing/"']);
-    await page(host, "/pricing/", ["Solo, local only", "₹500/month", "Coming soon", "No hosted mailboxes, websites, or cloud agents"]);
+    const pricing = await page(host, "/pricing/", ["Solo, local only", "₹500/month", "Coming soon", "No hosted mailboxes, websites, or cloud agents"]);
+    for (const [path, content] of [["/", homepage], ["/pricing/", pricing]]) {
+      checkPage({ status: 200, body: content }, host, path, ['href="https://app.bapx.in/"']);
+      if (/href="(?:https:\/\/(?:www\.)?bapx\.in)?\/download\/?(?:[?#][^"]*)?"/i.test(content.toString())) {
+        throw new Error(`${host}${path}: native installers must not be promoted in the web launch.`);
+      }
+    }
+    await page(host, "/download/", ["Open bapX on the web", 'content="0;url=https://app.bapx.in/"']);
   }
   const apex = "bapx.in";
   const preview = await get(origin, apex, previewPath);
