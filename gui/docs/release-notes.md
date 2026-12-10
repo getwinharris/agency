@@ -29,11 +29,13 @@ These entries record when Hostinger verified each deployed image. The desktop ve
 
 ### 10 December 2026, 18:55 UTC (11 December, 00:25 IST)
 
-The landing page, Docs, MediaHub and shared sign-in now link to **Create
-account**. Signed-in members can open **Account** and **Help** from the account
+The [landing page](https://bapx.in/), [Docs](https://docs.bapx.in/),
+[MediaHub](https://mediahub.bapx.in/) and [shared sign-in](https://bapx.in/sign-in/)
+now link to **Create account**. Signed-in members can open **Account** and **Help** from the account
 header. Operators retain in-window **Admin**. Independent desktop and phone
 browser tests confirmed the links, member and operator navigation, and
 invitation-only messaging. This did not enable public email-code signup.
+[Merged PR #192](https://github.com/getwinharris/agency/pull/192) ·
 [Owner verification](https://github.com/getwinharris/agency/pull/192#issuecomment-7596955802) ·
 [Independent browser verification](https://github.com/getwinharris/agency/pull/192#issuecomment-7596975309)
 
@@ -333,6 +335,6 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 - **Apple Silicon beta.** The first planned beta uses package version `0.1.0` and the `v0.1.0` prerelease tag. The [release candidate procedure](../apps/desktop/README.md#build-an-apple-silicon-release-candidate) covers signed artifacts. Public Mac availability awaits signing, notarization, signup, installation, and real local integration tests. [Mac acceptance #60](https://github.com/getwinharris/agency/issues/60) · [Gatekeeper #88](https://github.com/getwinharris/agency/issues/88)
 - **Android and hosted agent runtimes.** A private Android build passed the emulator sign-in handoff test. No public APK has shipped. A paid user's hosted-agent run and Free access denial still require end-to-end verification. [Android PR #65](https://github.com/getwinharris/agency/pull/65) · [Plan access #50](https://github.com/getwinharris/agency/issues/50)
 - **Self-serve signup.** Public portal signup still needs an invitation. Email verification codes and business workspace setup are pending. An account will not grant paid Cloud access on its own. [Account work #85](https://github.com/getwinharris/agency/issues/85) · [Business membership #47](https://github.com/getwinharris/agency/issues/47)
-- **Cloud billing and usage.** Planned monthly tiers are Smart (₹500, 5 GB), Pro (₹2,000, 25 GB), and Max (₹5,000, 62.5 GB). The Pro mailbox allowance is pending. Additional shared storage is ₹100 per GB per month. Each extra mailbox has its own login and 1 GB for ₹100 per month. Billing, renewals, storage measurement and entitlement enforcement are not verified for self-service. Hosting is included in Cloud, not sold as a separate hosting subscription. [Plan coverage](cloud-hosting.md#plans-and-availability) · [Billing and entitlements #50](https://github.com/getwinharris/agency/issues/50)
+- **Cloud billing and usage.** Planned monthly tiers are Smart (₹500, 5 GB), Pro (₹2,000, 25 GB), and Max (₹5,000, 62.5 GB). The Pro mailbox allowance is pending. Additional shared storage is ₹100 per GB per month. Each extra mailbox has its own login and 1 GB for ₹100 per month. Billing, renewals, storage measurement and entitlement enforcement are not verified for self-service. Hosting is included in Cloud, not sold as a separate hosting subscription. Stripe-backed platform checkout is planned; Razorpay is separate for customer sites. [Plan coverage](cloud-hosting.md#plans-and-availability) · [Billing and entitlements #50](https://github.com/getwinharris/agency/issues/50)
 - **Customer app and website hosting.** An operator can inspect an approved release snapshot; restart and rollback passed in isolated CI. These do not enable customer publishing. Building or importing from GitHub, deploying, connecting a custom domain with HTTPS, and managing a live site are pending customer acceptance. [Hosted sites #45](https://github.com/getwinharris/agency/issues/45) · [Release inspection #132](https://github.com/getwinharris/agency/pull/132) · [Isolated rollback #75](https://github.com/getwinharris/agency/pull/75)
 - **Email for hosted sites.** `mail.bapx.in` is the planned webmail entry for eligible hosted sites, not an available service. Customer domain ownership, mailbox provisioning, quotas and real send/receive still need verification. bapX signup codes will use a separate transactional sender, not customer mailboxes. [Hosted-site mail #139](https://github.com/getwinharris/agency/issues/139) · [Platform mail #141](https://github.com/getwinharris/agency/issues/141)
