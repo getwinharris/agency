@@ -378,12 +378,13 @@ async fn websites(
     #[cfg(target_os = "linux")]
     {
         let published = site.published.clone().ok_or(UNAVAILABLE)?;
-        let revision = tokio::task::spawn_blocking(move || published.pilot_revision())
+        let release = tokio::task::spawn_blocking(move || published.pilot_revision())
             .await
             .map_err(|_| UNAVAILABLE)?
             .map_err(|_| UNAVAILABLE)?;
+        let (revision, grant_confirmed) = release.unzip();
         Ok(Json(
-            json!({ "hostname": super::published::PILOT_HOST, "revision": revision }),
+            json!({ "hostname": super::published::PILOT_HOST, "revision": revision, "grantConfirmed": grant_confirmed }),
         ))
     }
 }

@@ -27,7 +27,7 @@ pub(super) struct PublishedSites {
 }
 
 impl PublishedSites {
-    pub(super) fn pilot_revision(&self) -> io::Result<Option<String>> {
+    pub(super) fn pilot_revision(&self) -> io::Result<Option<(String, bool)>> {
         self.store.pilot_revision()
     }
 

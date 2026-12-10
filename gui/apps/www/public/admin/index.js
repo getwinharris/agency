@@ -164,7 +164,7 @@ async function loadWebsites() {
     byId("website-hostname").textContent = result.hostname;
     byId("website-revision").textContent = result.revision ?? "No release published";
     byId("website-release").hidden = false;
-    notice("websites-status", "");
+    notice("websites-status", result.grantConfirmed === false ? "This historical release predates per-release ownership records." : "");
   } catch (error) {
     if (current()) notice("websites-status", error.message, true);
   }

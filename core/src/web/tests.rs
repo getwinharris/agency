@@ -208,7 +208,7 @@ async fn account_pages_and_apis_use_only_the_canonical_origin() {
         assert_eq!(empty.status(), StatusCode::OK);
         assert_eq!(
             empty.json::<Value>().await.unwrap(),
-            json!({"hostname": "sandbox-check.app.bapx.in", "revision": null})
+            json!({"hostname": "sandbox-check.app.bapx.in", "revision": null, "grantConfirmed": null})
         );
         let snapshot = fixture.0.join("snapshot");
         fs::create_dir(&snapshot).unwrap();

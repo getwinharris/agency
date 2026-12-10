@@ -307,8 +307,33 @@ fn failed_first_publication_leaves_empty_pilot_then_owner_is_checked() {
     assert_eq!(fs::read_dir(&fixture.store.published).unwrap().count(), 0);
     fs::write(fixture.source.join("index.html"), "recovered").unwrap();
     let selected = fixture.store.publish(&fixture.source, &pilot).unwrap();
-    assert_eq!(fixture.store.pilot_revision().unwrap(), Some(selected));
+    assert_eq!(
+        fixture.store.pilot_revision().unwrap(),
+        Some((selected.clone(), true))
+    );
     let owner = fixture.store.published.join("sandbox-check/owner");
+    fs::write(&owner, "other/business/project\n").unwrap();
+    assert!(fixture.store.pilot_revision().is_err());
+    fs::write(&owner, "qa-user/qa-business/qa-project\n").unwrap();
+    assert!(
+        fixture
+            .store
+            .resolve("sandbox-check.app.bapx.in", "/.bapx-owner")
+            .is_err()
+    );
+    fs::remove_file(
+        fixture
+            .store
+            .published
+            .join("sandbox-check/revisions")
+            .join(&selected)
+            .join(".bapx-owner"),
+    )
+    .unwrap();
+    assert_eq!(
+        fixture.store.pilot_revision().unwrap(),
+        Some((selected, false))
+    );
     for malformed in ["", "../biz/proj\n", "a/b/c/d\n", "a/b/c"] {
         fs::write(&owner, malformed).unwrap();
         assert!(fixture.store.pilot_revision().is_err());
@@ -340,8 +365,8 @@ fn concurrent_first_publications_preserve_the_winners_project_grant() {
     assert_eq!(outcomes.iter().filter(|result| result.is_ok()).count(), 1);
     let winner = outcomes.iter().flatten().next().unwrap();
     assert_eq!(
-        fixture.store.pilot_revision().unwrap().as_ref(),
-        Some(winner)
+        fixture.store.pilot_revision().unwrap(),
+        Some((winner.clone(), true))
     );
     assert_eq!(fs::read_dir(&fixture.store.published).unwrap().count(), 1);
 }
