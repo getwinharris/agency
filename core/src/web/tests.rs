@@ -72,6 +72,13 @@ async fn account_pages_and_apis_use_only_the_canonical_origin() {
         crate::observability::now_ms()
     )));
     let mut site = fixture.open();
+    #[cfg(target_os = "linux")]
+    let release_store = fixture.0.join("publications");
+    #[cfg(target_os = "linux")]
+    {
+        fs::create_dir(&release_store).unwrap();
+        site.enable_published(&release_store).unwrap();
+    }
     let sign_in = site.root.join("sign-in/index.html");
     fs::create_dir_all(sign_in.parent().unwrap()).unwrap();
     fs::write(sign_in, "Sign in").unwrap();
@@ -180,6 +187,54 @@ async fn account_pages_and_apis_use_only_the_canonical_origin() {
             StatusCode::NOT_FOUND
         );
     }
+    let websites = "/api/admin/websites";
+    assert_eq!(
+        get(APEX, websites).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        get(admin::HOST, websites)
+            .header(header::COOKIE, &operator_cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    #[cfg(target_os = "linux")]
+    {
+        let operator_sites = || get(APEX, websites).header(header::COOKIE, &operator_cookie);
+        let empty = operator_sites().send().await.unwrap();
+        assert_eq!(empty.status(), StatusCode::OK);
+        assert_eq!(
+            empty.json::<Value>().await.unwrap(),
+            json!({"hostname": "sandbox-check.app.bapx.in", "revision": null})
+        );
+        let snapshot = fixture.0.join("snapshot");
+        fs::create_dir(&snapshot).unwrap();
+        fs::write(snapshot.join("index.html"), "Pilot").unwrap();
+        let grant = crate::site_release::SiteGrant {
+            slug: "sandbox-check",
+            account: "operator",
+            business: "agency",
+            project: "pilot",
+        };
+        let revision = crate::site_release::SiteStore::open(&release_store)
+            .unwrap()
+            .publish(&snapshot, &grant)
+            .unwrap();
+        let selected = operator_sites().send().await.unwrap();
+        assert_eq!(selected.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            selected.json::<Value>().await.unwrap()["revision"],
+            revision
+        );
+        fs::remove_file(release_store.join("sandbox-check/current")).unwrap();
+        assert_eq!(
+            operator_sites().send().await.unwrap().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
     let empty_overview = overview(&operator_cookie).send().await.unwrap();
     assert_eq!(empty_overview.status(), StatusCode::OK);
     assert_eq!(empty_overview.headers()[header::CACHE_CONTROL], "no-store");
@@ -212,6 +267,16 @@ async fn account_pages_and_apis_use_only_the_canonical_origin() {
     let member = post(origin, "signup", signup.clone()).send().await.unwrap();
     assert_eq!(member.status(), StatusCode::OK);
     let member_cookie = cookie_pair(&member);
+    assert_eq!(
+        get(APEX, websites)
+            .header(header::COOKIE, &member_cookie)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
     assert_eq!(
         overview(&member_cookie).send().await.unwrap().status(),
         StatusCode::FORBIDDEN

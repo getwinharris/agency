@@ -52,6 +52,8 @@ URL or that no snapshot is present. It rejects mismatched ownership and
 incomplete release metadata without changing the store. The output does not
 confirm DNS, TLS, routing, or public reachability. Verify those separately.
 
+The signed-in account’s Admin menu includes a Websites panel for operators. It reads the pilot’s selected release from this store and shows an empty state before the first publication. A store read failure displays an error.
+
 ## One exact-host pilot
 
 Hostinger DNS points `app.bapx.in` and its wildcard to the VPS. The Compose

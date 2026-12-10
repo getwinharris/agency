@@ -431,13 +431,27 @@ impl SiteStore {
             return Err(io::Error::from(io::ErrorKind::PermissionDenied));
         }
 
-        let (revision, entry) = selected_revision(&site)?;
+        Self::inspect_index(&site).map(Some)
+    }
+
+    /// Read the routed pilot's selected index for an authenticated operator.
+    pub(crate) fn pilot_revision(&self) -> io::Result<Option<String>> {
+        let root = open_reference(&self.published)?;
+        match child_directory(&root, "sandbox-check") {
+            Ok(site) => Self::inspect_index(&site).map(Some),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn inspect_index(site: &File) -> io::Result<String> {
+        let (revision, entry) = selected_revision(site)?;
         let index = child(&entry, "index.html")?;
         let metadata = index.metadata()?;
         if !metadata.is_file() || metadata.nlink() != 1 || metadata.len() > MAX_FILE_BYTES {
             return Err(missing());
         }
-        Ok(Some(revision))
+        Ok(revision)
     }
 
     /// Resolve only an exact hostname and the immutable published revision.

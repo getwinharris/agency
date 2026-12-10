@@ -22,6 +22,7 @@ let copyOperation = null;
 let copyConflict = false;
 let sessionVersion = 0;
 let overviewRequest = 0;
+let websiteRequest = 0;
 
 function notice(id, message, error = false) {
   const element = byId(id);
@@ -72,6 +73,12 @@ function clearWorkspace() {
   byId("inbox").hidden = true;
   byId("copy").hidden = true;
   byId("invitations").hidden = true;
+  if (unifiedAdmin) {
+    byId("websites").hidden = true;
+    byId("website-release").hidden = true;
+    byId("website-hostname").textContent = "";
+    byId("website-revision").textContent = "";
+  }
   byId("side-menu").hidden = true;
   byId("operator-bar").hidden = true;
   byId("operator-name").textContent = "";
@@ -126,7 +133,7 @@ function showWorkspace(username) {
 function openView(next) {
   view = next;
   if (!operator) return;
-  for (const name of ["inbox", "copy", "invitations"]) {
+  for (const name of ["inbox", "copy", "invitations", ...(unifiedAdmin ? ["websites"] : [])]) {
     byId(name).hidden = view !== name;
     const button = byId(`nav-${name}`);
     if (view === name) button.setAttribute("aria-current", "page");
@@ -138,8 +145,28 @@ function openView(next) {
     if (!records) void loadInbox();
   } else if (view === "copy" && !currentCopy) {
     void loadCopy();
+  } else if (view === "websites") {
+    void loadWebsites();
   } else if (view === "invitations") {
     void loadAccountOverview();
+  }
+}
+
+async function loadWebsites() {
+  const version = sessionVersion;
+  const sequence = ++websiteRequest;
+  const current = () => version === sessionVersion && sequence === websiteRequest && view === "websites";
+  byId("website-release").hidden = true;
+  notice("websites-status", "Checking the selected release…");
+  try {
+    const result = await request("websites", undefined, "admin", current);
+    if (!current()) return;
+    byId("website-hostname").textContent = result.hostname;
+    byId("website-revision").textContent = result.revision ?? "No release published";
+    byId("website-release").hidden = false;
+    notice("websites-status", "");
+  } catch (error) {
+    if (current()) notice("websites-status", error.message, true);
   }
 }
 
@@ -387,6 +414,10 @@ async function loadCopy() {
   }
 }
 
+if (unifiedAdmin) {
+  byId("nav-websites").addEventListener("click", () => openView("websites"));
+  byId("reload-websites").addEventListener("click", loadWebsites);
+}
 byId("nav-inbox").addEventListener("click", () => openView("inbox"));
 byId("nav-copy").addEventListener("click", () => openView("copy"));
 byId("nav-invitations").addEventListener("click", () => {

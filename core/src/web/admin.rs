@@ -191,6 +191,7 @@ pub(super) fn routes() -> Router<Arc<Site>> {
         .route("/session", get(session))
         .route("/login", post(login))
         .route("/logout", post(logout))
+        .route("/websites", get(websites))
         .route("/inquiries", get(inquiries))
         .route("/inquiries/{id}", post(update_inquiry))
         .route("/mediahub", get(mediahub).post(publish_mediahub))
@@ -362,6 +363,29 @@ async fn with_store<T: Send + 'static>(
     })
     .await
     .map_err(|_| UNAVAILABLE)?
+}
+
+async fn websites(
+    State(site): State<Arc<Site>>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, Failure> {
+    if host(&headers).as_deref() != Some(APEX) {
+        return Err(MISSING);
+    }
+    authenticated(&site, &headers)?;
+    #[cfg(not(target_os = "linux"))]
+    return Err(UNAVAILABLE);
+    #[cfg(target_os = "linux")]
+    {
+        let published = site.published.clone().ok_or(UNAVAILABLE)?;
+        let revision = tokio::task::spawn_blocking(move || published.pilot_revision())
+            .await
+            .map_err(|_| UNAVAILABLE)?
+            .map_err(|_| UNAVAILABLE)?;
+        Ok(Json(
+            json!({ "hostname": super::published::PILOT_HOST, "revision": revision }),
+        ))
+    }
 }
 
 async fn inquiries(
