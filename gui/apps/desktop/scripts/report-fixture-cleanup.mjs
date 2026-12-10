@@ -26,7 +26,14 @@ export async function stopReportFixtureChild(child, { platform = process.platfor
     // EOF asks the supervisor to terminate its job. A clean exit acknowledges
     // that the entire job is empty, including descendants of an exited launcher.
     if (child.exitCode === null && child.signalCode === null) child.stdin.end();
-    if (!(await waitForChildExit(child, 12_000)) || child.exitCode !== 0) {
+    const exited = await waitForChildExit(child, 12_000);
+    if (!exited) {
+      // Signal the owned supervisor handle. Closing its Job Object then
+      // terminates any remaining fixtures even if its own shutdown was stuck.
+      child.kill();
+      await waitForChildExit(child, 2_000);
+    }
+    if (!exited || child.exitCode !== 0) {
       const detail = child.tail?.trim();
       // A failed job can still own inherited pipe handles. Preserve the
       // workspace and let the driver report the failure within its deadline.

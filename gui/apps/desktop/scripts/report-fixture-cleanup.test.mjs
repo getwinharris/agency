@@ -47,6 +47,30 @@ test("a failed Windows job releases output pipes inherited by its fixtures", asy
   assert.deepEqual(released, ["stdout", "stderr", "process"]);
 });
 
+test("Windows terminates a stalled supervisor and preserves the fixture without a clean drain", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const phases = [];
+  const child = Object.assign(fixtureChild(), {
+    stdin: { end: () => phases.push("EOF") },
+    kill() {
+      phases.push("terminate supervisor");
+      this.signalCode = "SIGTERM";
+      this.emit("exit", null, this.signalCode);
+    },
+  });
+  const rejected = assert.rejects(finishReportFixture(() => {}, {
+    root: "synthetic path", children: [child], channels: [],
+  }, {
+    stopChild: () => stopReportFixtureChild(child, { platform: "win32" }),
+    removeFixture: () => assert.fail("must preserve a workspace without a clean drain"),
+  }), /did not confirm shutdown/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(phases, ["EOF"]);
+  t.mock.timers.tick(12_000);
+  await rejected;
+  assert.deepEqual(phases, ["EOF", "terminate supervisor"]);
+});
+
 test("Windows stops a running launcher and descendant before removing fixture data", {
   skip: process.platform !== "win32",
   timeout: 30_000,
