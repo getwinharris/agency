@@ -82,7 +82,7 @@ assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHe
 for (const site of [apex, docs, mediahub]) {
   await open(site + "/");
   const visibleSignup = () => [...document.querySelectorAll('header a[href="https://bapx.in/signup/"]')]
-    .some(link => link.getClientRects().length && getComputedStyle(link).visibility !== "hidden");
+    .some(link => link.checkVisibility() && (!link.closest("details") || link.closest("details").open));
   if (!await page.evaluate(visibleSignup)) await page.locator("header details summary").click();
   assert.ok(await page.evaluate(visibleSignup));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
