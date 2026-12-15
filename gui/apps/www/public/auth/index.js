@@ -7,8 +7,8 @@ function message(text, error = false) {
   status.classList.toggle("account-error", error);
 }
 
-async function request(path, data) {
-  const options = { credentials: "same-origin", cache: "no-store", redirect: "error" };
+async function request(path, data, signal) {
+  const options = { credentials: "same-origin", cache: "no-store", redirect: "error", signal };
   if (data !== undefined) {
     options.method = "POST";
     options.headers = { "Content-Type": "application/json" };
@@ -31,7 +31,15 @@ function readInvitation() {
 }
 
 async function showOpenSignup() {
-  const availability = await request("signup/availability");
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 10_000);
+  let availability;
+  try {
+    availability = await request("signup/availability", undefined, controller.signal);
+    if (controller.signal.aborted) throw new Error("Signup availability timed out");
+  } finally {
+    clearTimeout(deadline);
+  }
   if (availability?.emailCodeSignup !== true) return false;
 
   const start = byId("open-signup-request");
