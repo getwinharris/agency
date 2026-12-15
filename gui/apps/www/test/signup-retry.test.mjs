@@ -34,7 +34,7 @@ async function fixture(available = true) {
     const data = options.body ? JSON.parse(options.body) : undefined;
     calls.push({ path, data });
     const [status, payload] = path.endsWith("/availability")
-      ? [200, { emailCodeSignup: available }]
+      ? [200, { emailCodeSignup: typeof available === "function" ? available() : available }]
       : replies.shift();
     return { status, ok: status >= 200 && status < 300, json: async () => payload };
   };
@@ -111,4 +111,41 @@ test("disabled availability leaves resend and signup unreachable", async () => {
   assert.match(f.byId("account-status").textContent, /invitation/);
   await f.byId("signup-resend-code").fire("click");
   assert.equal(f.calls.length, 1);
+});
+
+test("availability retries fail closed and only a true gate enables email verification", async () => {
+  let enabled = "true";
+  const f = await fixture(() => enabled);
+  const retry = f.byId("signup-retry");
+  assert.equal(f.byId("signup-paused").hidden, false);
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  enabled = false;
+  await retry.fire("click");
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  enabled = true;
+  await retry.fire("click");
+  assert.equal(f.byId("signup-paused").hidden, true);
+  assert.equal(f.byId("open-signup-request").hidden, false);
+  assert.equal(f.byId("open-signup-finish").hidden, true);
+  assert.ok(f.calls.every(({ path }) => path.endsWith("/availability")));
+  f.byId("signup-email").value = email;
+  f.replies.push([202, { flow: originalFlow }]);
+  await f.byId("open-signup-request").fire("submit");
+  assert.match(f.byId("signup-destination").textContent, /demo@example\.test/);
+  assert.equal(f.byId("open-signup-finish").hidden, false);
+});
+
+test("a failed availability check can recover without starting signup", async () => {
+  let offline = true;
+  const f = await fixture(() => {
+    if (offline) throw new Error("offline");
+    return true;
+  });
+  assert.match(f.byId("account-status").textContent, /Could not check/);
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  offline = false;
+  await f.byId("signup-retry").fire("click");
+  assert.equal(f.byId("open-signup-request").hidden, false);
+  assert.equal(f.byId("signup-paused").hidden, true);
+  assert.equal(f.calls.length, 2);
 });
