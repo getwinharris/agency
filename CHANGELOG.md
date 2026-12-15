@@ -3,6 +3,7 @@
 See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified web deployment timeline and current public availability.
 
 ## Unreleased
+- Add private project inference grant validation for a configured harness, model, and budget. Provider execution remains pending.
 
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 
