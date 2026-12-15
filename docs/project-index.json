@@ -174,6 +174,8 @@
       "core/src/api/device_access_tests.rs"
     ],
     "web_runtime_sources": [
+      "core/src/web/account_recovery.rs",
+      "core/src/web/account_recovery_tests.rs",
       "core/src/web/accounts.rs",
       "core/src/web/accounts_tests.rs",
       "core/src/web/admin.rs",
@@ -191,6 +193,7 @@
       "gui/apps/www/src/GUIDED-WORKSPACE.md",
       "gui/apps/www/src/admin/pages.ts",
       "gui/apps/www/src/auth/pages.ts",
+      "gui/apps/www/src/auth/recovery.ts",
       "gui/apps/www/src/brand.ts",
       "gui/apps/www/src/build.ts",
       "gui/apps/www/src/docs/markdown.ts",

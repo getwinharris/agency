@@ -1,5 +1,5 @@
 //! Signup SMTP submission for test and explicit staging builds.
-use super::{DeliveryFailed, RelayAccount, Sender, hex_char, normalize_email};
+use super::{DeliveryFailed, MailPurpose, RelayAccount, Sender, hex_char, normalize_email};
 use lettre::{
     Address, Message,
     message::Mailbox,
@@ -148,8 +148,9 @@ impl SignupSmtpSender {
 }
 
 impl Sender for SignupSmtpSender {
-    fn send_code(
+    fn deliver(
         &self,
+        purpose: MailPurpose,
         address: &str,
         _flow: &str,
         attempt_id: &str,
@@ -164,13 +165,34 @@ impl Sender for SignupSmtpSender {
             return Err(DeliveryFailed::Rejected);
         }
         let from: Address = FROM.parse().map_err(|_| DeliveryFailed::Rejected)?;
+        let (kind, subject, text) = match purpose {
+            MailPurpose::Signup => (
+                "signup",
+                SUBJECT,
+                format!("Your bapX signup verification code is {code}. Use it before it expires."),
+            ),
+            MailPurpose::Password => (
+                "password",
+                "Your bapX password reset code",
+                format!(
+                    "Your bapX password reset code is {code}. Enter it in the browser where you requested it within 10 minutes."
+                ),
+            ),
+            MailPurpose::Identifier => (
+                "identifier",
+                "Your bapX sign-in identifier",
+                format!(
+                    "Your bapX sign-in identifier is {address}. Sign in at https://bapx.in/sign-in/."
+                ),
+            ),
+        };
         let message = Message::builder()
             .from(Mailbox::new(Some("bapX Accounts".into()), from))
             .to(Mailbox::new(None, self.recipient.clone()))
-            .subject(SUBJECT)
-            .message_id(Some(format!("<signup-{attempt_id}@bapx.in>")))
+            .subject(subject)
+            .message_id(Some(format!("<{kind}-{attempt_id}@bapx.in>")))
             .body(format!(
-                "Your bapX signup verification code is {code}. Use it before it expires.\r\n\r\nIf you did not request it, ignore this message.\r\n"
+                "{text}\r\n\r\nIf you did not request it, ignore this message.\r\n"
             ))
             .map_err(|_| DeliveryFailed::Rejected)?;
         Handle::try_current()
@@ -509,10 +531,11 @@ mod tests {
             Duration::from_secs(1),
         )
         .unwrap();
-        let result =
-            tokio::task::spawn_blocking(move || sender.send_code(VPS_RECIPIENT, "", ATTEMPT, CODE))
-                .await
-                .unwrap();
+        let result = tokio::task::spawn_blocking(move || {
+            sender.deliver(MailPurpose::Signup, VPS_RECIPIENT, "", ATTEMPT, CODE)
+        })
+        .await
+        .unwrap();
         assert_eq!(result, expected);
         let observation = timeout(Duration::from_secs(2), receipt)
             .await
@@ -782,7 +805,7 @@ mod tests {
         )
         .unwrap();
         let send = tokio::task::spawn_blocking(move || {
-            sender.send_code("other@example.test", "", ATTEMPT, CODE)
+            sender.deliver(MailPurpose::Signup, "other@example.test", "", ATTEMPT, CODE)
         });
         let connected = async {
             timeout(Duration::from_millis(250), listener.accept())

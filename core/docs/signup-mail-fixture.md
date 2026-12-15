@@ -9,7 +9,7 @@ The fixture sender only accepts a literal loopback relay and the single
 synthetic recipient `member@example.test`. It requires certificate-validating
 STARTTLS before sending authentication and accepts only the final SMTP 250 for
 the one-recipient message. This is relay acceptance, not inbox delivery. The
-sender, subject, and signup purpose are fixed, and transport details, secrets,
+sender and the template for each account mail purpose are fixed, and transport details, secrets,
 response strings, and message bodies are not returned to callers. Each attempt
 has a total deadline and uses one connection without retrying.
 
@@ -18,6 +18,21 @@ leaves the code unusable and allows the existing throttled retry path.
 When a submission may have happened but the final acknowledgement was
 not observed, the proof stays unusable and a replacement is held until
 expiry. No uncertain transport result can authorize a login or account.
+
+## Member account recovery
+
+After verifying an email during signup, members can use **Forgot password?**
+or **Forgot username?** on the shared sign-in page. Member sign-in identifiers
+are email addresses. Identifier reminders return the address by email. A reset
+code expires after ten minutes, works once in the requesting browser, and
+requires a new sign-in. Resetting the password revokes existing member sessions.
+The same recipient restriction and certificate checks apply to all three messages.
+
+Operator accounts, invite-only accounts without evidence of email verification,
+and unknown addresses receive the same public request response. They receive no
+recovery mail. Account records created before email attestation was available
+require an independently verified recovery process. When transactional mail
+is disabled, both entry links explain that email recovery is unavailable.
 
 ## Local verification
 

@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add email-based password resets and sign-in identifier reminders for verified members when transactional mail is configured. Both recovery links explain availability on the sign-in page.
+
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
