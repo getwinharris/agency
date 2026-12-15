@@ -7,8 +7,8 @@ function message(text, error = false) {
   status.classList.toggle("account-error", error);
 }
 
-async function request(path, data) {
-  const options = { credentials: "same-origin", cache: "no-store", redirect: "error" };
+async function request(path, data, signal) {
+  const options = { credentials: "same-origin", cache: "no-store", redirect: "error", signal };
   if (data !== undefined) {
     options.method = "POST";
     options.headers = { "Content-Type": "application/json" };
@@ -31,7 +31,15 @@ function readInvitation() {
 }
 
 async function showOpenSignup() {
-  const availability = await request("signup/availability");
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 10_000);
+  let availability;
+  try {
+    availability = await request("signup/availability", undefined, controller.signal);
+    if (controller.signal.aborted) throw new Error("Signup availability timed out");
+  } finally {
+    clearTimeout(deadline);
+  }
   if (availability?.emailCodeSignup !== true) return false;
 
   const start = byId("open-signup-request");
@@ -64,6 +72,7 @@ async function showOpenSignup() {
 
   function showCode() {
     start.hidden = true;
+    byId("signup-destination").textContent = `Step 2 of 2 · Verify ${pending.email} and choose a password.`;
     finish.hidden = false;
     finishButton.disabled = false;
     syncResend();
@@ -80,7 +89,8 @@ async function showOpenSignup() {
       return;
     }
     startButton.disabled = true;
-    message("");
+    email.readOnly = true;
+    message("Requesting a verification code…");
     try {
       pending = await receiptFor(destination);
       finish.reset();
@@ -89,6 +99,7 @@ async function showOpenSignup() {
       message("Could not start signup. Try again shortly.", true);
       email.focus();
     } finally {
+      email.readOnly = false;
       startButton.disabled = false;
     }
   });
@@ -188,12 +199,27 @@ async function showForm() {
   const invite = signup ? readInvitation() : null;
 
   if (signup && !invite) {
-    try {
-      if (await showOpenSignup()) return;
-      message("Signup currently requires an invitation. Open your invitation link to create your account.");
-    } catch {
-      message("Could not check signup availability. Refresh to try again.", true);
+    const paused = byId("signup-paused");
+    const retry = byId("signup-retry");
+    async function checkAvailability(event) {
+      retry.disabled = true;
+      message("Checking test account availability…");
+      try {
+        if (await showOpenSignup()) {
+          paused.hidden = true;
+          message("");
+          if (event) byId("signup-email").focus();
+          return;
+        }
+        message("New test accounts are paused while we verify email delivery. If you have an invitation, open its link.");
+      } catch {
+        message("Could not check signup availability. Try again.", true);
+      }
+      paused.hidden = false;
+      retry.disabled = false;
     }
+    retry.addEventListener("click", checkAvailability);
+    await checkAvailability();
     return;
   }
 

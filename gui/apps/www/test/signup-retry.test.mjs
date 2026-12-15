@@ -9,7 +9,7 @@ const newFlow = "b".repeat(32);
 const email = "demo@example.test";
 const password = "a disposable fixture password";
 
-async function fixture(available = true) {
+async function fixture(available = true, firstAvailability) {
   const nodes = new Map();
   const calls = [];
   const replies = [];
@@ -33,15 +33,16 @@ async function fixture(available = true) {
   const fetch = async (path, options) => {
     const data = options.body ? JSON.parse(options.body) : undefined;
     calls.push({ path, data });
+    if (firstAvailability && calls.length === 1) return firstAvailability(options.signal);
     const [status, payload] = path.endsWith("/availability")
-      ? [200, { emailCodeSignup: available }]
+      ? [200, { emailCodeSignup: typeof available === "function" ? available() : available }]
       : replies.shift();
     return { status, ok: status >= 200 && status < 300, json: async () => payload };
   };
   runInNewContext(source, {
     document: { getElementById: byId, body: { dataset: { accountPage: "signup" } } },
     location: { hash: "", replace: (path) => navigations.push(path) },
-    URLSearchParams, addEventListener() {}, fetch,
+    AbortController, URLSearchParams, addEventListener() {}, fetch,
     performance: { now: () => now },
     setTimeout(fn, delay) { timers.set(++timer, { fn, at: now + delay }); return timer; },
     clearTimeout(id) { timers.delete(id); },
@@ -104,6 +105,32 @@ test("explicit retry respects cooldown and preserves prior proof on transport fa
   assert.ok(f.calls.every(({ path }) => !path.includes("?") && !path.includes("123456") && !path.includes("654321")));
 });
 
+for (const stage of ["headers", "body"]) {
+  test(`stalled availability ${stage} times out closed and allows explicit retry`, async () => {
+    const f = await fixture(false, (signal) => {
+      const stall = () => new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+      return stage === "headers" ? stall() : { status: 200, ok: true, json: stall };
+    });
+    const retry = f.byId("signup-retry");
+    f.tick(9_999);
+    await new Promise(setImmediate);
+    assert.equal(retry.disabled, true);
+    f.tick(1);
+    await new Promise(setImmediate);
+    assert.match(f.byId("account-status").textContent, /Could not check/);
+    assert.equal(f.byId("signup-paused").hidden, false);
+    assert.equal(f.byId("open-signup-request").hidden, true);
+    assert.equal(retry.disabled, false);
+    assert.equal(f.calls.length, 1);
+    await retry.fire("click");
+    assert.match(f.byId("account-status").textContent, /paused/);
+    assert.equal(f.byId("open-signup-request").hidden, true);
+    assert.deepEqual(f.calls.map(({ path }) => path), Array(2).fill("/api/auth/signup/availability"));
+  });
+}
+
 test("disabled availability leaves resend and signup unreachable", async () => {
   const f = await fixture(false);
   assert.equal(f.byId("open-signup-request").hidden, true);
@@ -111,4 +138,41 @@ test("disabled availability leaves resend and signup unreachable", async () => {
   assert.match(f.byId("account-status").textContent, /invitation/);
   await f.byId("signup-resend-code").fire("click");
   assert.equal(f.calls.length, 1);
+});
+
+test("availability retries fail closed and only a true gate enables email verification", async () => {
+  let enabled = "true";
+  const f = await fixture(() => enabled);
+  const retry = f.byId("signup-retry");
+  assert.equal(f.byId("signup-paused").hidden, false);
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  enabled = false;
+  await retry.fire("click");
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  enabled = true;
+  await retry.fire("click");
+  assert.equal(f.byId("signup-paused").hidden, true);
+  assert.equal(f.byId("open-signup-request").hidden, false);
+  assert.equal(f.byId("open-signup-finish").hidden, true);
+  assert.ok(f.calls.every(({ path }) => path.endsWith("/availability")));
+  f.byId("signup-email").value = email;
+  f.replies.push([202, { flow: originalFlow }]);
+  await f.byId("open-signup-request").fire("submit");
+  assert.match(f.byId("signup-destination").textContent, /demo@example\.test/);
+  assert.equal(f.byId("open-signup-finish").hidden, false);
+});
+
+test("a failed availability check can recover without starting signup", async () => {
+  let offline = true;
+  const f = await fixture(() => {
+    if (offline) throw new Error("offline");
+    return true;
+  });
+  assert.match(f.byId("account-status").textContent, /Could not check/);
+  assert.equal(f.byId("open-signup-request").hidden, true);
+  offline = false;
+  await f.byId("signup-retry").fire("click");
+  assert.equal(f.byId("open-signup-request").hidden, false);
+  assert.equal(f.byId("signup-paused").hidden, true);
+  assert.equal(f.calls.length, 2);
 });

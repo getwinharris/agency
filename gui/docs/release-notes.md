@@ -74,6 +74,8 @@ publishing and custom-domain onboarding remain pending.
 [Pilot release and author verification](https://github.com/getwinharris/agency/pull/178#issuecomment-7590495883) ·
 [Independent pilot verification](https://github.com/getwinharris/agency/pull/178#issuecomment-7590511567)
 
+Pending [test signup improvements](https://github.com/getwinharris/agency/issues/204) explain the pause and add an availability check. External delivery and rollout approval are still required.
+
 Public [signup](https://bapx.in/signup/) continues to require an invitation.
 A private staging test verified delivery to a controlled VPS inbox, one-time
 redemption and recovery after failed delivery. External email delivery and
