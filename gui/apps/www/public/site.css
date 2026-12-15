@@ -924,3 +924,27 @@ img { display: block; max-width: 100%; height: auto; }
   34% { opacity: 1; }
   to { transform: scaleX(1); opacity: 0; }
 }
+
+.launch-notice {
+  display: grid;
+  gap: .3rem;
+  margin-block: 1rem;
+  padding: .9rem 1.1rem;
+  border-inline-start: 3px solid var(--violet);
+  background: #201829;
+  font-size: .95rem;
+  line-height: 1.5;
+}
+.launch-notice span, .cloud-offer p { color: var(--muted); }
+.cloud-offer { padding-block: clamp(2rem, 6vw, 5rem); scroll-margin-top: 1rem; }
+.cloud-offer h2 { margin: 0; font-size: clamp(1.85rem, 4vw, 3.3rem); letter-spacing: -.04em; }
+.cloud-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+.cloud-features article { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.cloud-features h3 { margin: 1.25rem 0 0; font-size: 1.3rem; }
+.cloud-features p { line-height: 1.6; margin-bottom: 1.5rem; }
+.cloud-features a { color: var(--violet); margin-top: auto; padding-block: .65rem; }
