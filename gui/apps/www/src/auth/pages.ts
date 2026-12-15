@@ -67,6 +67,10 @@ export function accountPages(): Record<string, string> {
         <button class="button button-primary" type="submit" disabled>Sign in</button>
       </form>`),
     "signup/index.html": accountPage("signup", "Create your bapX account", `
+      <aside class="launch-notice" aria-label="Before you sign up">
+        <strong>Test accounts only until 1 January 2027 (IST)</strong>
+        <span>At launch, we’ll delete test accounts and their data. Wait until launch to create a permanent account. If you test now, save a copy of anything you want to keep.</span>
+      </aside>
       <form class="account-form" id="account-form" method="post" action="/api/auth/signup" hidden>
         <p class="account-help" id="password-help">Choose a password with at least 15 characters.</p>
         <label for="password">Password</label>
