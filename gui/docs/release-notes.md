@@ -114,7 +114,7 @@ The second attempt deployed the same verified image,
 Browser checks covered the plan details, add-ons, and Download link.
 [Public web run, attempt 2](https://github.com/getwinharris/agency/actions/runs/48564041971/attempts/2) ·
 [Author verification](https://github.com/getwinharris/agency/pull/130#issuecomment-7589148278) ·
-[On 15 December, Blockers/mail independently repeated the desktop and phone verification](https://github.com/getwinharris/agency/pull/130#issuecomment-7589121571)
+[Independent desktop and phone verification](https://github.com/getwinharris/agency/pull/130#issuecomment-7589121571)
 
 ### 30 November 2026, 12:49 IST
 
