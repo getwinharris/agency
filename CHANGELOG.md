@@ -4,6 +4,9 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Document planned Cloud allowances and separately list live web capabilities,
+  staging evidence, and pending signup, hosting, billing, and mail features.
+
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.
