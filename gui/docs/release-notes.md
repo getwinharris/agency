@@ -4,24 +4,15 @@ See the [bapX Agents desktop package source](../apps/desktop/package.json) for t
 
 ## Free local use and paid cloud
 
-**Free (₹0) is for one person working on their own computer.** Run the
-supported desktop app and local agents on your own compute and keep project
-files on your own device. Free does not include bapX cloud access, any hosted
-storage quota, team collaboration, cloud agent runs, cloud automations, or the
-Android APK. bapX does not charge for this plan; third-party model or agent
-providers may charge separately. Inherited Cloudroom documentation may describe
-Cloud Credits or GPU rentals. Those are Cloudroom service terms, not an
-entitlement to bapX-managed compute on Free.
+[App](https://app.bapx.in/) opens the shared account window. Sign-in and
+Help are live. Creating a test account requires an invitation. Operators can
+inspect the pilot website and DNS records. Publishing and restoring a site
+from Git have been tested in staging.
 
-Free is a way to try the workspace before choosing Cloud. **One bapX Cloud
-subscription includes website and app hosting.** There is no separate hosting
-plan, subscription, or checkout. The intended workflow is to build an app in
-bapX or import it from GitHub, deploy it, and continue developing in the same
-cloud workspace. Cloud also covers remote agent sessions and automations that
-run on bapX infrastructure.
-
-This describes what the Cloud plan is intended to include, not what is
-available today. See [Pending](#pending) for release status.
+Free is local-only. The [planned Cloud subscriptions](https://bapx.in/pricing/)
+combine workspace storage and hosting. Customer publishing, custom domains,
+business mailboxes and paid checkout are pending. See [Cloud hosting help](/cloud-hosting/)
+for the monthly plan comparison and [Pending](#pending) for release status.
 
 ## Verified web deployments
 

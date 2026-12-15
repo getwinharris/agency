@@ -1,15 +1,15 @@
-# bapX Agents
+# bapX Agency
 
-bapX Agents is the bapX fork of Cloudroom for running native coding agents on a
-Mac and a private Linux Core. Agency is the GitHub source for the app, public
-website, documentation, MediaHub, and its operator workspace.
+Open [bapX App](https://app.bapx.in/) to sign in to the shared account window.
+Agency is the Cloudroom-derived source for the bapX web app, Docs, MediaHub
+and the operator tools inside Account.
 
 [bapX](https://bapx.in/) · [Documentation](https://docs.bapx.in/) ·
-[MediaHub](https://mediahub.bapx.in/) · [Admin](https://admin.bapx.in/) ·
+[MediaHub](https://mediahub.bapx.in/) ·
 [Agency releases](https://github.com/getwinharris/agency/releases)
 
 The [bapX release notes](gui/docs/release-notes.md) record verified web
-deployments and desktop download availability.
+deployments and upcoming Cloud features.
 
 The [architecture map](map.mmd) traces public routes, private runtime, and
 deployment boundaries. The [Agency project index](docs/project-index.json)
