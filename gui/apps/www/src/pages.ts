@@ -108,8 +108,8 @@ export function page({
   <script src="/brand/landing-nav.js" defer></script>` : ""}
   <link rel="canonical" href="${canonical}">
   ${faviconLinks}
-  <link rel="stylesheet" href="/site.css?v=${landing ? "agent-worktree-demo" : "violet-accent"}">${landing ? `
-  <link rel="stylesheet" href="/brand/hero-worktrees.css?v=agent-worktrees">
+  <link rel="stylesheet" href="/site.css?v=${landing ? "interactive-product-preview" : "violet-accent"}">${landing ? `
+  <link rel="stylesheet" href="/brand/hero-worktrees.css?v=interactive-product-preview">
   <link rel="stylesheet" href="/brand/agent-swap-motion.css?v=agent-worktrees">
   <link rel="stylesheet" href="/brand/disclosures-motion.css?v=agent-worktrees">` : ""}
 ${surface === "Docs" ? '  <link rel="stylesheet" href="/docs.css">\n' : ""}</head>
@@ -151,11 +151,11 @@ export function publicPages() {
       body: `<main id="main" class="shell landing-main">
   ${landingHero(docs)}
   ${sessionWalkthrough()}
-  ${runModes(docs)}
   ${projectGuide()}
+  ${runModes(docs)}
   ${landingFaq(docs)}
 </main>
-<script src="/brand/session-demo.js?v=agent-worktree-demo" defer></script>
+<script src="/brand/session-demo.js?v=interactive-product-preview" defer></script>
 <script src="/brand/project-paths.js" defer></script>`,
     }),
     // Preserve old bookmarks without offering or advertising native installers.

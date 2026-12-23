@@ -30,6 +30,7 @@ if (demo) {
   }
 
   function showStep(index) {
+    delete runPanel.dataset.featuredWorktree;
     active = index;
     for (const [position, step] of steps.entries()) {
       const selected = position === index;
@@ -56,6 +57,7 @@ if (demo) {
   }
 
   function showAgent(index) {
+    delete runPanel.dataset.featuredWorktree;
     activeAgent = index;
     for (const [position, button] of agents.entries()) {
       const selected = position === index;
@@ -90,6 +92,19 @@ if (demo) {
       window.clearTimeout(timer);
       setPlayback("ready");
       showStep(index);
+    });
+  }
+
+  for (const link of document.querySelectorAll("[data-demo-open-agent]")) {
+    link.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const agent = link.dataset.demoOpenAgent;
+      const selection = agents.findIndex((button) => button.getAttribute("aria-controls") === `demo-agent-${agent}`);
+      window.clearTimeout(timer);
+      setPlayback("ready");
+      showAgent(selection < 0 ? configuredAgents[0] : selection);
+      showStep(panels.indexOf(runPanel));
+      runPanel.dataset.featuredWorktree = agent;
     });
   }
 

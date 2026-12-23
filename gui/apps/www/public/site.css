@@ -948,3 +948,63 @@ img { display: block; max-width: 100%; height: auto; }
 .cloud-features h3 { margin: 1.25rem 0 0; font-size: 1.3rem; }
 .cloud-features p { line-height: 1.6; margin-bottom: 1.5rem; }
 .cloud-features a { color: var(--violet); margin-top: auto; padding-block: .65rem; }
+
+/* Product landing interactions stay on the public homepage. */
+.landing-main .hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.landing-main .hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(ellipse at 66% 33%, #2617379e, transparent 64%);
+  content: "";
+  pointer-events: none;
+}
+
+.landing-main .hero .button-primary {
+  box-shadow: 0 .45rem 1.2rem #a46cda29, inset 0 1px #ffffff3b;
+}
+
+.landing-main .project-guide {
+  margin-block: var(--landing-section-gap);
+}
+
+.landing-main .project-guide h2 {
+  padding-block: 1.2rem 1.35rem;
+}
+
+.landing-main .project-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  min-block-size: 3.25rem;
+}
+
+.landing-main .project-choices button::after {
+  content: "→";
+  color: var(--violet);
+}
+
+.landing-main .project-panel {
+  justify-content: center;
+  border-color: #554268;
+  background: radial-gradient(ellipse at 100% 0, #332047, transparent 67%), #16101e;
+}
+
+.landing-main .project-panel .button { margin-top: 0; }
+.landing-main .demo-window { border-color: #493758; }
+.landing-main .demo-steps button:is(:hover, :focus-visible) { border-color: #b28bdf; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-main .hero .button, .landing-main .project-choices button {
+    transition: transform .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .landing-main .hero .button:is(:hover, :focus-visible) { transform: translateY(-.15rem); }
+  .landing-main .hero .button:active { transform: translateY(0); }
+  .landing-main .project-choices button::after { transition: transform .2s ease; }
+  .landing-main .project-choices button:is(:hover, :focus-visible)::after { transform: translateX(.2rem); }
+}

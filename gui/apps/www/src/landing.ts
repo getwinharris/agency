@@ -3,11 +3,14 @@ import { sampleWorktrees } from "./walkthrough.ts";
 export function landingHero(docs: string) {
   const branches = sampleWorktrees.map(({ id, agent, branch }) => `
           <li>
-            <div class="hero-worktree-agent">
-              <img src="/brand/agents/${id}.svg" width="20" height="20" alt="">
-              <strong>${agent}</strong>
-            </div>
-            <code>${branch}</code>
+            <a class="hero-worktree-link" href="#how-it-works" data-demo-open-agent="${id}" aria-label="Preview ${agent} worktree">
+              <span class="hero-worktree-agent">
+                <img src="/brand/agents/${id}.svg" width="20" height="20" alt="">
+                <strong>${agent}</strong>
+                <span class="hero-worktree-arrow" aria-hidden="true">↗</span>
+              </span>
+              <code>${branch}</code>
+            </a>
           </li>`).join("");
   return `<section class="hero" aria-labelledby="headline">
     <div class="hero-content">
@@ -18,11 +21,11 @@ export function landingHero(docs: string) {
         <a class="button button-secondary" href="#how-it-works">See the walkthrough <span class="arrow arrow-down" aria-hidden="true"></span></a>
       </div>
       <nav class="hero-resources" aria-label="Product resources">
-        <a href="${docs}/">Read Docs</a>
+        <a href="#start">Choose a project path</a><a href="${docs}/">Read Docs</a>
       </nav>
     </div>
     <figure class="worktree-figure hero-worktrees" aria-labelledby="worktree-figure-label">
-      <figcaption id="worktree-figure-label">Sample workflow</figcaption>
+      <figcaption id="worktree-figure-label">Sample workflow <span>Choose a branch to explore</span></figcaption>
       <div class="worktree-diagram">
         <div class="worktree-origin">
           <span class="hero-worktree-project-icon" aria-hidden="true"></span>

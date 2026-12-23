@@ -31,7 +31,7 @@ function agentIcon(id: string) {
 }
 
 function worktreeCard({ id, agent, branch, task, unavailable }: SampleAgent, selectable = false, visible = true) {
-  return `<li class="demo-branch demo-reveal${selectable ? " demo-agent-spotlight" : ""}"${selectable ? `
+  return `<li data-demo-worktree="${id}" class="demo-branch demo-reveal${selectable ? " demo-agent-spotlight" : ""}"${selectable ? `
     id="demo-agent-${id}" data-demo-agent-card${unavailable ? " data-demo-agent-unavailable" : ""}` : ""}${visible ? "" : " hidden"}>
     <div class="demo-branch-heading">
       <strong class="demo-agent-identity">${agentIcon(id)}<span>${agent}</span></strong>

@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Give MediaHub a continuously moving, pauseable client-logo strip with a pointer hint and interactive service cards. Make the bapX landing worktrees open their examples in the product walkthrough.
+
 - Update the MediaHub portfolio grid and shared case-study layout with unboxed client logos. Add Dr. Guhan Ramasamy and Saaga Surgical Centre, use the supplied Saaga and AuraEdu marks, and explain the customer CMS, CRM, agent, and Markdown publishing workflows.
 
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
