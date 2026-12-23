@@ -25,7 +25,7 @@ available today. See [Pending](#pending) for release status.
 
 ## Verified web deployments
 
-These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
+These entries record verified Hostinger deployments and the checks on the live sites. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
 ### 23 December 2026, 20:01 UTC
 
