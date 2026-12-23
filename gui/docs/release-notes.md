@@ -27,6 +27,15 @@ available today. See [Pending](#pending) for release status.
 
 These entries record when Hostinger verified each deployed image. The desktop version identifies the package source at that commit. Download availability is tracked under [Pending](#pending).
 
+### 23 December 2026, 20:01 UTC
+
+The [MediaHub client portfolio](https://mediahub.bapx.in/#work) now uses a responsive grid and a shared case-study layout. The [Saaga Surgical Centre case](https://mediahub.bapx.in/clients/dr-guhan-ramasamy/) introduces Dr. Guhan Ramasamy’s practice website, CRM, publishing and separate support and staff agents, with links to the practice’s social pages. The [NEBO](https://mediahub.bapx.in/clients/nebo-lifestyle-clinic/) and [Sri Panchami Spiritual](https://mediahub.bapx.in/clients/sri-panchami-spiritual/) cases explain their agent roles and Markdown publishing. MediaHub uses the supplied Saaga and AuraEdu artwork and transparent Sri Panchami and Happy Feet logos. [Release and author verification](https://github.com/getwinharris/agency/pull/212#issuecomment-8006907959) · [Independent desktop and mobile verification](https://github.com/getwinharris/agency/pull/212#issuecomment-8006896573)
+
+- Desktop source version `0.1.0`
+- Web revision `3eb18bb21d0139e9f1cbccedaa385e9dcf962769`
+- Image `sha256:d6dc1fb5372899496208ba0f8e4f1b68d207a8a745d73dafbcf8053a8351f025`
+- [Public web run, attempt 1](https://github.com/getwinharris/agency/actions/runs/51422052354/attempts/1) · [Hostinger deployment](https://github.com/getwinharris/agency/actions/runs/51422052354/job/158901453810)
+
 ### 10 December 2026, 18:14 UTC
 
 Members can open **Help** in the [shared account window](https://bapx.in/account/) and search the published guides. On desktop and phone, a custom DNS search opened the [custom domain instructions](https://docs.bapx.in/cloud-hosting/#connect-a-custom-domain), and an exact configuration setting opened the Private Core guide. The original window kept the member signed in. If the search index cannot load, Help offers the guide links. [Release and author verification](https://github.com/getwinharris/agency/pull/186#issuecomment-7595856190) · [Independent browser verification](https://github.com/getwinharris/agency/pull/186#issuecomment-7595865196)
