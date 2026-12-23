@@ -4,6 +4,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
+- Add Dr. Guhan Ramasamy and Saaga Surgical Centre to the MediaHub portfolio. Explain how NEBO and Sri Panchami use role-scoped agents and Markdown publishing.
+
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 
 - Search published guides from the shared account window and find help for hosted websites, domains, mail and agent connections.

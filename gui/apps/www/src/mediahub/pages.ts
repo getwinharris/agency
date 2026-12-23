@@ -55,7 +55,7 @@ function documentPage(title: string, summary: string, path: string, content: str
   <meta property="og:description" content="${escapeHtml(summary)}">
   <meta property="og:url" content="${canonical}">
   <meta property="og:image" content="${mediaHubUrl}${socialImage}">
-  <link rel="stylesheet" href="/mediahub/site.css?v=brief-focus">
+  <link rel="stylesheet" href="/mediahub/site.css?v=client-portfolio">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -156,7 +156,7 @@ function homePage(): string {
     </section>
     <section class="section" id="work"><div class="container">
       <p class="label">Client work</p>
-      <div class="work-heading"><h2>Work across health, wellness, education, events and commerce.</h2><p>Seven active client stories across the products and channels we’ve delivered and maintained.</p></div>
+      <div class="work-heading"><h2>Work across health, wellness, education, events and commerce.</h2><p>See how client websites, content and day-to-day business tools work together.</p></div>
       <div class="portfolio" aria-label="Client case studies">${portfolio}</div>
     </div></section>
     <section class="section light" id="services"><div class="container two-up">
@@ -200,6 +200,9 @@ function socialSection(social: NonNullable<MediaHubClient["social"]>): string {
 function clientPage(client: MediaHubClient): string {
   const links = client.links.map((link) => `<a class="button" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)} <span aria-hidden="true">↗</span></a>`).join("");
   const delivered = client.shipped.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+  const productDetails = client.productDetails?.map(({ title, description }) => (
+    `<div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p></div>`
+  )).join("");
 
   return documentPage(`${client.name} client work | bapX MediaHub`, client.summary, `/clients/${client.slug}/`, `
     <section class="section case-hero"><div class="container two-up">
@@ -209,6 +212,10 @@ function clientPage(client: MediaHubClient): string {
     <section class="section light case-story"><div class="container">
       <div class="two-up story-intro"><h2>${escapeHtml(client.narrative)}</h2><div><h3>Customer context</h3><p>${escapeHtml(client.challenge)}</p></div></div>
       <div class="two-up case-delivery"><div><h3>Delivered and maintained</h3><ul>${delivered}</ul></div><div><h3>How we maintain it</h3><p>${escapeHtml(client.operating)}</p></div></div>
+      ${productDetails ? `<section class="case-delivery case-product" aria-labelledby="case-product-title">
+        <h2 id="case-product-title">How the product works</h2>
+        <div class="case-product-details">${productDetails}</div>
+      </section>` : ""}
     </div></section>
     ${client.social ? socialSection(client.social) : ""}
     <section class="section case-footer"><div class="container">

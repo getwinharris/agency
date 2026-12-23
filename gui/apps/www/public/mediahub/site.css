@@ -69,7 +69,7 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
 .two-up { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: clamp(2rem, 7vw, 7rem); }
 .work-heading { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: end; gap: clamp(1.25rem, 4vw, 4rem); }
 .work-heading p, .approach-list p, .case-story p { color: var(--muted); }
-.portfolio { display: grid; grid-template-columns: repeat(7, minmax(142px, 1fr)); gap: .65rem; margin-block-start: clamp(1.8rem, 4vw, 3rem); padding: .3rem .25rem .85rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-color: var(--accent) var(--surface); }
+.portfolio { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(142px, 1fr); gap: .65rem; margin-block-start: clamp(1.8rem, 4vw, 3rem); padding: .3rem .25rem .85rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-color: var(--accent) var(--surface); }
 .client-card { display: flex; flex-direction: column; gap: .32rem; min-inline-size: 0; scroll-snap-align: start; text-decoration: none; }
 .client-card-image { display: grid; place-items: center; aspect-ratio: .78; margin-block-end: .4rem; border: 1px solid var(--line); border-radius: .45rem; overflow: hidden; background: radial-gradient(ellipse at 84% 19%, #8152ad7a, transparent 70%), var(--surface); }
 .client-card-image img { inline-size: 76%; block-size: 76%; object-fit: contain; filter: grayscale(.75); }
@@ -118,10 +118,11 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
 .case-hero .two-up { align-items: center; }
 .case-logo { display: grid; min-block-size: 16rem; place-items: center; aspect-ratio: 1.32; padding: clamp(1.5rem, 4vw, 4rem); border: 1px solid var(--line); border-radius: .55rem; background: radial-gradient(ellipse at 68% 12%, #38294b, transparent 82%), var(--surface); }
 .case-logo img { inline-size: min(100%, 24rem); max-block-size: 13rem; object-fit: contain; }
-.story-intro h2 { font-size: clamp(1.65rem, 3vw, 2.85rem); }
+.story-intro h2, .case-product h2 { font-size: clamp(1.65rem, 3vw, 2.85rem); }
 .case-delivery { margin-block-start: clamp(1.7rem, 5vw, 4rem); border-block-start: 1px solid var(--line); padding-block-start: clamp(1.7rem, 5vw, 4rem); }
 .case-delivery ul { padding-inline-start: 1.35rem; }
 .case-delivery li + li { margin-block-start: .5rem; }
+.case-product-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); margin-block-start: 1.4rem; }
 .social-links { display: grid; margin-block-start: 1.55rem; }
 .social-links a { display: grid; grid-template-columns: minmax(8rem, .45fr) 1fr auto; gap: 1rem; align-items: center; border-block-start: 1px solid var(--line); padding-block: .9rem; text-decoration: none; }
 .social-links a:last-child { border-block-end: 1px solid var(--line); }
@@ -146,7 +147,7 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
   .hero-content { min-block-size: min(650px, calc(100svh - 4.5rem)); }
   .hero-art { object-position: 63% center; }
   .hero::after { background: linear-gradient(105deg, #0b0910e6 10%, #0b0910a8 54%, #0b091057 100%); }
-  .portfolio { grid-template-columns: repeat(7, minmax(138px, 37vw)); }
+  .portfolio { grid-auto-columns: minmax(138px, 37vw); }
   .case-logo { min-block-size: 0; aspect-ratio: 1.5; }
 }
 
