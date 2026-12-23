@@ -55,7 +55,7 @@ function documentPage(title: string, summary: string, path: string, content: str
   <meta property="og:description" content="${escapeHtml(summary)}">
   <meta property="og:url" content="${canonical}">
   <meta property="og:image" content="${mediaHubUrl}${socialImage}">
-  <link rel="stylesheet" href="/mediahub/site.css?v=brief-focus">
+  <link rel="stylesheet" href="/mediahub/site.css?v=portfolio-logos">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -138,10 +138,10 @@ function briefForm(): string {
 }
 
 function homePage(): string {
-  const portfolio = mediahubClients.map((client) => `<a class="client-card" href="/clients/${client.slug}/">
+  const portfolio = mediahubClients.map((client) => `<li><a class="client-card" href="/clients/${client.slug}/" aria-labelledby="client-${client.slug}">
     <span class="client-card-image"><img src="${escapeHtml(client.logo)}" alt="" loading="lazy"></span>
-    <strong>${escapeHtml(client.name)}</strong><small>${escapeHtml(client.category)}</small>
-  </a>`).join("");
+    <div class="client-card-content"><small>${escapeHtml(client.category)}</small><h3 id="client-${client.slug}">${escapeHtml(client.name)}</h3><p>${escapeHtml(client.summary)}</p></div>
+  </a></li>`).join("");
   const serviceList = services.map(([title, value, copy]) => `<li><a href="#brief" data-service="${escapeHtml(value)}">
     <span><strong>${escapeHtml(title)}</strong><small>${escapeHtml(copy)}</small></span><span aria-hidden="true">→</span>
   </a></li>`).join("");
@@ -151,15 +151,15 @@ function homePage(): string {
       <img class="hero-art" src="/mediahub/mediahub-fold-hero.png" alt="" fetchpriority="high" width="1672" height="941">
       <div class="container hero-content">
         <h1><!--agency-headline-->We create brands, content, social campaigns, digital marketing, and the custom systems behind growth.<!--/agency-headline--></h1>
-        <div class="actions"><a class="button button-primary" href="#brief">Start a project brief <span aria-hidden="true">→</span></a><a class="button" href="#work">See client work</a></div>
+        <p class="intro">From the first campaign to the CMS, CRM and support tools your team uses every day.</p>
+        <div class="actions"><a class="button button-primary" href="#brief">Start a project brief</a><a class="button" href="#work">See client work</a></div>
       </div>
     </section>
-    <section class="section" id="work"><div class="container">
-      <p class="label">Client work</p>
-      <div class="work-heading"><h2>Work across health, wellness, education, events and commerce.</h2><p>Seven active client stories across the products and channels we’ve delivered and maintained.</p></div>
-      <div class="portfolio" aria-label="Client case studies">${portfolio}</div>
+    <section class="section light" id="work"><div class="container">
+      <div class="work-heading"><h2>Client work</h2><p>Websites, content and operating tools for healthcare, wellness, education, events and commerce.</p></div>
+      <ul class="portfolio" aria-label="Client case studies">${portfolio}</ul>
     </div></section>
-    <section class="section light" id="services"><div class="container two-up">
+    <section class="section" id="services"><div class="container two-up">
       <div><p class="label">Services</p><h2>A creative and technology studio for growth.</h2><p class="intro">Every engagement is scoped around the outcome, channels, production, systems, and operating effort it actually needs.</p></div>
       <ul class="service-list">${serviceList}</ul>
     </div></section>
@@ -198,17 +198,29 @@ function socialSection(social: NonNullable<MediaHubClient["social"]>): string {
 }
 
 function clientPage(client: MediaHubClient): string {
-  const links = client.links.map((link) => `<a class="button" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)} <span aria-hidden="true">↗</span></a>`).join("");
+  const links = client.links.map((link) => `<a class="button${link.kind === "website" ? " button-primary" : ""}" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`).join("");
   const delivered = client.shipped.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+  const productDetails = client.productDetails?.map(({ title, description }) => (
+    `<div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p></div>`
+  )).join("");
 
   return documentPage(`${client.name} client work | bapX MediaHub`, client.summary, `/clients/${client.slug}/`, `
-    <section class="section case-hero"><div class="container two-up">
-      <div class="case-logo"><img src="${escapeHtml(client.logo)}" alt="${escapeHtml(client.logoAlt)}" fetchpriority="high"></div>
-      <div><p class="label">${escapeHtml(client.category)}</p><h1>${escapeHtml(client.name)}</h1><p class="intro">${escapeHtml(client.summary)}</p><div class="actions">${links}</div></div>
+    <section class="section light case-hero"><div class="container">
+      <a class="case-back" href="/#work">Back to client work</a>
+      <div class="case-header">
+        <div><p class="label">${escapeHtml(client.category)}</p><h1>${escapeHtml(client.name)}</h1><p class="intro">${escapeHtml(client.summary)}</p><div class="actions">${links}</div></div>
+        <div class="case-logo"><img src="${escapeHtml(client.logo)}" alt="${escapeHtml(client.logoAlt)}" fetchpriority="high"></div>
+      </div>
     </div></section>
     <section class="section light case-story"><div class="container">
-      <div class="two-up story-intro"><h2>${escapeHtml(client.narrative)}</h2><div><h3>Customer context</h3><p>${escapeHtml(client.challenge)}</p></div></div>
-      <div class="two-up case-delivery"><div><h3>Delivered and maintained</h3><ul>${delivered}</ul></div><div><h3>How we maintain it</h3><p>${escapeHtml(client.operating)}</p></div></div>
+      <div class="case-overview">
+        <div class="case-delivered"><h2>What we delivered</h2><p class="case-lead">${escapeHtml(client.narrative)}</p><ul>${delivered}</ul></div>
+        <div class="case-context"><h3>Customer context</h3><p>${escapeHtml(client.challenge)}</p><h3>How it runs</h3><p>${escapeHtml(client.operating)}</p></div>
+      </div>
+      ${productDetails ? `<section class="case-delivery case-product" aria-labelledby="case-product-title">
+        <h2 id="case-product-title">How the product works</h2>
+        <div class="case-product-details">${productDetails}</div>
+      </section>` : ""}
     </div></section>
     ${client.social ? socialSection(client.social) : ""}
     <section class="section case-footer"><div class="container">
