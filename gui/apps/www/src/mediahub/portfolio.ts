@@ -34,15 +34,16 @@ export const mediahubClients = [
     slug: "dr-guhan-ramasamy",
     name: "Dr. Guhan Ramasamy · Saaga Surgical Centre",
     category: "Surgical practice + patient education",
-    summary: "A practice website that brings patient guides, visit preparation, consultation enquiries and Saaga’s social channels together.",
+    summary: "A practice website, CMS and CRM for Saaga, with patient guides, consultation enquiries, and separate agents for visitor support and the practice team.",
     narrative: "A place for patients to understand the practice and prepare for a consultation.",
     challenge: "Give visitors a clear path from reading about a condition to preparing for a visit and contacting Saaga Surgical Centre in Coimbatore.",
     shipped: [
       "Practice and team pages, service guides, patient FAQs, and visit preparation",
-      "Consultation and enquiry paths with confirmation emails",
+      "Consultation enquiries, confirmation emails, and an admin inbox for follow-up",
       "An article library and direct links to Saaga’s Instagram, Facebook and YouTube profiles",
+      "Separate visitor Support and admin-only Enterprise agents",
     ],
-    operating: "The server-rendered bapXcms installation adapts the service-focused PHP platform to Saaga’s practice. The site gives articles, visit information and videos their own destinations, so patients can follow the appropriate next step from any of those pages.",
+    operating: "Saaga runs its own service-focused bapXcms installation on server-rendered PHP. The team can maintain practice information, follow up on enquiries and review article drafts from the same administration.",
     logo: "/mediahub/saaga-surgical-centre.png",
     logoAlt: "Saaga Surgical Centre logo",
     links: [
@@ -53,16 +54,20 @@ export const mediahubClients = [
     ],
     productDetails: [
       {
-        title: "Patient education",
-        description: "The CMS renders Markdown patient guides with article metadata and related topics. Pages link into practice and consultation information alongside the guide library.",
+        title: "CMS and Markdown guides",
+        description: "The CMS renders Markdown patient guides with article metadata and related topics. The practice can update its guides, team information and links to ask about or prepare for a visit.",
       },
       {
-        title: "Practice operations",
-        description: "The PHP application connects public enquiries to the practice’s mail workflow. Site identity, article editing and service configuration belong to the practice’s own administration.",
+        title: "CRM and enquiry follow-up",
+        description: "The admin inbox groups enquiries and support requests, with statuses, staff notes and customer replies. The customer view brings recent interactions together for follow-up.",
       },
       {
-        title: "Support and Enterprise agents",
-        description: "The patient-facing support surface uses published practice information and routes people toward the team. A separate signed-in owner workspace can look up allowed business information and prepare article drafts for review.",
+        title: "Customer support agent",
+        description: "The visitor assistant uses published practice information to guide people to relevant pages and the practice team.",
+      },
+      {
+        title: "Enterprise agent",
+        description: "The admin-only assistant uses separate tools to look up permitted practice records and prepare content drafts for staff review.",
       },
     ],
   },
@@ -145,8 +150,8 @@ export const mediahubClients = [
       "Blog/help publishing and administration for products, appointments, media, settings, and integrations",
     ],
     operating: "The live PHP/MySQL application combines public education and healthcare content with commerce and account workflows. A single admin surface owns the records and media used across those customer journeys.",
-    logo: "/mediahub/auraedu.svg",
-    logoAlt: "AuraEdu brand mark",
+    logo: "/mediahub/auraedu.png",
+    logoAlt: "Aura Medical Institute of Electropathy and Hospital logo",
     links: [
       { label: "Live website", href: "https://auraedu.co.in/", kind: "website" },
     ],
