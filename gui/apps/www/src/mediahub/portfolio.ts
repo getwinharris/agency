@@ -60,6 +60,10 @@ export const mediahubClients = [
         title: "Practice operations",
         description: "The PHP application connects public enquiries to the practice’s mail workflow. Site identity, article editing and service configuration belong to the practice’s own administration.",
       },
+      {
+        title: "Support and Enterprise agents",
+        description: "The patient-facing support surface uses published practice information and routes people toward the team. A separate signed-in owner workspace can look up allowed business information and prepare article drafts for review.",
+      },
     ],
   },
   {
@@ -96,15 +100,15 @@ export const mediahubClients = [
   {
     slug: "sri-panchami-spiritual",
     name: "Sri Panchami Spiritual",
-    category: "Spiritual commerce + consultations",
-    summary: "A native PHP/MySQL storefront for spiritual products, consultations and temple guides, with customer support and an owner workspace built into the same product.",
-    narrative: "A storefront that brings product discovery, consultations and post-purchase support together.",
+    category: "Spiritual commerce + temple guides",
+    summary: "A native PHP/MySQL storefront for spiritual products and temple guides, with customer support and an owner workspace built into the same product.",
+    narrative: "A storefront that brings product discovery, temple guidance and post-purchase support together.",
     challenge: "Give shoppers one path from catalogue or temple guide to checkout and help, while keeping catalogue, orders and publishing manageable for the owner on shared hosting.",
     shipped: [
       "Product catalogue, categories, cart, checkout, coupons, payments, orders, shipping, and tax workflows",
-      "Consultant profiles, appointment requests, customer accounts, saved addresses, and reviews",
+      "Customer accounts, saved addresses, reviews, order history, and general enquiries",
       "Markdown publishing for educational and help content plus a Panchami temple guide",
-      "Owner administration for catalogue, appointments, content, media, email, integrations, and support",
+      "Owner administration for catalogue, orders, content, media, email, integrations, and support",
     ],
     operating: "Sri Panchami is the commerce reference deployment of the bapX Native PHP Business Platform. Server-rendered PHP serves the shop, while hosted MySQL holds the catalogue, customers and orders. The journal and help centre publish from files in the same product.",
     logo: "/mediahub/sri-panchami-spiritual.jpeg",

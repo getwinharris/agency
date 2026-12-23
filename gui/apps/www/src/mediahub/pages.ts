@@ -198,7 +198,7 @@ function socialSection(social: NonNullable<MediaHubClient["social"]>): string {
 }
 
 function clientPage(client: MediaHubClient): string {
-  const links = client.links.map((link) => `<a class="button" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)} <span aria-hidden="true">↗</span></a>`).join("");
+  const links = client.links.map((link) => `<a class="button" href="${escapeHtml(link.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`).join("");
   const delivered = client.shipped.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
   const productDetails = client.productDetails?.map(({ title, description }) => (
     `<div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(description)}</p></div>`
