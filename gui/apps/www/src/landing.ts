@@ -3,7 +3,7 @@ import { sampleWorktrees } from "./walkthrough.ts";
 export function landingHero(docs: string) {
   const branches = sampleWorktrees.map(({ id, agent, branch }) => `
           <li>
-            <a class="hero-worktree-link" href="#how-it-works" data-demo-open-agent="${id}" aria-label="Preview ${agent} worktree">
+            <a class="hero-worktree-link" href="#demo-run" data-demo-open-agent="${id}" aria-label="Preview ${agent} worktree">
               <span class="hero-worktree-agent">
                 <img src="/brand/agents/${id}.svg" width="20" height="20" alt="">
                 <strong>${agent}</strong>

@@ -97,7 +97,7 @@ export function sessionWalkthrough() {
   const outline = steps.map(({ id, label }, index) => `
     <li><button type="button" data-demo-step aria-pressed="${index === 0}" aria-controls="demo-${id}" aria-describedby="demo-${id}-hint" disabled>${label}</button></li>`).join("");
   const screens = steps.map(({ id, label, title, context, description, duration, screen }, index) => `
-    <article id="demo-${id}" class="demo-panel" data-demo-panel data-duration="${duration}" aria-label="${label} preview"${index === 0 ? "" : " hidden"}>
+    <article id="demo-${id}" class="demo-panel" data-demo-panel data-duration="${duration}" aria-label="${label} preview"${index === 0 || id === "run" ? "" : " hidden"}>
       <p class="demo-context">${context}</p>
       <h3>${title}</h3>
       <p id="demo-${id}-hint" class="demo-hint">${description}</p>

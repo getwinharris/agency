@@ -9,6 +9,7 @@ if (demo) {
   const agents = [...demo.querySelectorAll("[data-demo-agent]")];
   const agentCards = [...demo.querySelectorAll("[data-demo-agent-card]")];
   const runPanel = agentPicker.closest("[data-demo-panel]");
+  const runStep = panels.indexOf(runPanel);
   const configuredAgents = agents.map((_, index) => index)
     .filter((index) => !agentCards[index].hasAttribute("data-demo-agent-unavailable"));
   const playLabels = {
@@ -103,7 +104,7 @@ if (demo) {
       window.clearTimeout(timer);
       setPlayback("ready");
       showAgent(selection < 0 ? configuredAgents[0] : selection);
-      showStep(panels.indexOf(runPanel));
+      showStep(runStep);
       runPanel.dataset.featuredWorktree = agent;
     });
   }
@@ -142,6 +143,8 @@ if (demo) {
     scheduleNextStep();
   });
 
+  if (window.location.hash === "#" + runPanel.id) showStep(runStep);
+  else runPanel.hidden = true;
   setPlayback("ready");
   play.hidden = false;
   agentPicker.hidden = false;

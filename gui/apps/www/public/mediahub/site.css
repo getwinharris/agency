@@ -53,8 +53,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .hero-content { display: flex; min-block-size: min(640px, calc(90svh - 4.5rem)); flex-direction: column; justify-content: center; padding-block: clamp(3.5rem, 8vw, 7rem); }
 h1, h2 { font-weight: 580; line-height: 1.01; letter-spacing: -.052em; text-wrap: balance; }
 h1 { font-size: clamp(2.75rem, 5.5vw, 5.8rem); }
-.hero h1 { max-inline-size: 13ch; font-size: clamp(3.1rem, 7.4vw, 7.35rem); font-weight: 650; text-wrap: balance; }
-.hero h1 em { display: block; color: #dabeff; font-style: normal; }
+.hero h1 { max-inline-size: 13ch; font-size: clamp(3.1rem, 7.4vw, 7.35rem); font-weight: 650; text-wrap: balance; color: #f6eeff; }
 .hero-content .label { margin-block-end: clamp(1rem, 2.5vw, 2rem); color: #dec9f6; }
 .hero .intro { max-inline-size: 32rem; color: #ded6e8; }
 h2 { font-size: clamp(2rem, 4vw, 4.25rem); }

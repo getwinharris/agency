@@ -189,6 +189,8 @@
   color: var(--worktree-signal);
 }
 
+#demo-run { scroll-margin-block-start: 1rem; }
+
 .demo-panel[data-featured-worktree="codex"] [data-demo-worktree="codex"],
 .demo-panel[data-featured-worktree="opencode"] [data-demo-worktree="opencode"] {
   outline: 2px solid var(--violet);

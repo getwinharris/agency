@@ -19,27 +19,39 @@ if (rail) {
   let visible = false;
   let paused = false;
   let hover = false;
-  let touchId = null;
+  let touchStart;
+  let movement;
   let manualTimer = 0;
   let hintTimer = 0;
   let hoveredLogo;
 
   function schedule() {
-    if (frame || !period || !visible || document.hidden) return;
+    if (frame || !period || (!visible && !movement) || document.hidden) return;
     time = 0;
     frame = requestAnimationFrame(tick);
   }
 
   function tick(now) {
     frame = 0;
-    if (!period || !visible || document.hidden) {
+    if (!period || (!visible && !movement) || document.hidden) {
       velocity = 0;
+      return;
+    }
+    if (movement) {
+      movement.start ??= now;
+      const progress = Math.min((now - movement.start) / 400, 1);
+      const eased = (1 - Math.cos(Math.PI * progress)) / 2;
+      // Normalize every frame to keep both directions seamless despite the browser's finite scroll range.
+      offset = ((movement.from + movement.distance * eased) % period + period) % period;
+      viewport.scrollLeft = offset;
+      if (progress === 1) movement = undefined;
+      else frame = requestAnimationFrame(tick);
       return;
     }
     const seconds = time ? Math.min((now - time) / 1000, .05) : 0;
     time = now;
-    const native = touchId !== null || manualTimer || viewport.contains(document.activeElement);
-    const target = paused || hover || native ? 0 : speed;
+    const native = manualTimer || viewport.contains(document.activeElement);
+    const target = paused || hover || touchStart || native ? 0 : speed;
     velocity = native ? 0 : velocity + (target - velocity) * (1 - Math.exp(-seconds / .105));
 
     if (Math.abs(viewport.scrollLeft - offset) > 1 || velocity < .5) offset = viewport.scrollLeft;
@@ -53,13 +65,15 @@ if (rail) {
   function measure() {
     const overflowing = logos.offsetWidth > viewport.clientWidth;
     const shouldLoop = overflowing && !reduced.matches;
-    controls.hidden = !overflowing;
     motion.hidden = !shouldLoop;
     if (shouldLoop && !duplicate) {
       duplicate = logos.cloneNode(true);
       duplicate.setAttribute("aria-hidden", "true");
       duplicate.removeAttribute("aria-label");
       for (const link of duplicate.querySelectorAll("a")) link.tabIndex = -1;
+      duplicate.addEventListener("mousedown", (event) => {
+        if (event.button === 0 && event.target.closest(".client-logo")) event.preventDefault();
+      });
       logos.after(duplicate);
     } else if (!shouldLoop && duplicate) {
       if (period) viewport.scrollLeft %= period;
@@ -68,10 +82,13 @@ if (rail) {
     }
     viewport.toggleAttribute("data-loop", shouldLoop);
     period = duplicate ? duplicate.offsetLeft - logos.offsetLeft : 0;
+    if (!period) movement = undefined;
+    controls.hidden = viewport.scrollWidth <= viewport.clientWidth;
     schedule();
   }
 
   function restForManualScroll() {
+    movement = undefined;
     window.clearTimeout(manualTimer);
     manualTimer = window.setTimeout(() => {
       manualTimer = 0;
@@ -82,13 +99,13 @@ if (rail) {
 
   function browse(direction) {
     restForManualScroll();
-    const distance = Math.round(viewport.clientWidth * .68);
-    if (period && direction < 0 && viewport.scrollLeft < distance) {
-      viewport.scrollLeft += period;
-    } else if (period && direction > 0 && viewport.scrollLeft >= period) {
-      viewport.scrollLeft -= period;
+    const distance = direction * Math.round(viewport.clientWidth * .68);
+    if (period) {
+      movement = { from: viewport.scrollLeft, distance };
+      schedule();
+    } else {
+      viewport.scrollBy({ left: distance, behavior: reduced.matches ? "instant" : "smooth" });
     }
-    viewport.scrollBy({ left: direction * distance, behavior: reduced.matches ? "instant" : "smooth" });
   }
 
   function clearHint() {
@@ -126,20 +143,30 @@ if (rail) {
     clearHint();
     schedule();
   });
-  viewport.addEventListener("pointerdown", (event) => {
-    clearHint();
-    if (event.pointerType === "mouse") return;
-    touchId = event.pointerId;
-    restForManualScroll();
-  });
+  viewport.addEventListener("pointerdown", clearHint);
+  viewport.addEventListener("touchstart", (event) => {
+    const contact = event.touches[0];
+    touchStart = { x: contact.clientX, y: contact.clientY };
+    movement = undefined;
+    schedule();
+  }, { passive: true });
+  viewport.addEventListener("touchmove", (event) => {
+    const contact = event.touches[0];
+    if (touchStart && Math.hypot(contact.clientX - touchStart.x, contact.clientY - touchStart.y) > 8) {
+      restForManualScroll();
+    }
+  }, { passive: true });
   function releaseTouch(event) {
-    if (event.pointerId !== touchId) return;
-    touchId = null;
+    if (event.touches.length) return;
+    touchStart = undefined;
     restForManualScroll();
   }
-  window.addEventListener("pointerup", releaseTouch);
-  window.addEventListener("pointercancel", releaseTouch);
+  viewport.addEventListener("touchend", releaseTouch, { passive: true });
+  viewport.addEventListener("touchcancel", releaseTouch, { passive: true });
   viewport.addEventListener("wheel", restForManualScroll, { passive: true });
+  viewport.addEventListener("scroll", () => {
+    if (manualTimer && !movement) restForManualScroll();
+  }, { passive: true });
   viewport.addEventListener("focusin", schedule);
   viewport.addEventListener("focusout", schedule);
   window.addEventListener("scroll", clearHint, { passive: true });

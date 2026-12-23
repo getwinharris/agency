@@ -151,7 +151,7 @@ function homePage(): string {
       <img class="hero-art" src="/mediahub/mediahub-fold-hero.png" alt="" fetchpriority="high" width="1672" height="941">
       <div class="container hero-content">
         <p class="label">Creative and technology studio</p>
-        <h1><!--agency-headline-->Build your brand. <em>Make it work.</em><!--/agency-headline--></h1>
+        <h1><!--agency-headline-->Build your brand. Make it work.<!--/agency-headline--></h1>
         <p class="intro">Identity, campaigns, websites, and the CMS, CRM and support tools your team uses every day.</p>
         <div class="actions"><a class="button button-primary" href="#brief">Start a project brief <span aria-hidden="true">↗</span></a><a class="button" href="#work">See client work <span aria-hidden="true">↓</span></a></div>
       </div>
