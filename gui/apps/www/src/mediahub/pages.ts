@@ -55,7 +55,7 @@ function documentPage(title: string, summary: string, path: string, content: str
   <meta property="og:description" content="${escapeHtml(summary)}">
   <meta property="og:url" content="${canonical}">
   <meta property="og:image" content="${mediaHubUrl}${socialImage}">
-  <link rel="stylesheet" href="/mediahub/site.css?v=case-study-layout">
+  <link rel="stylesheet" href="/mediahub/site.css?v=portfolio-logos">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -155,11 +155,11 @@ function homePage(): string {
         <div class="actions"><a class="button button-primary" href="#brief">Start a project brief</a><a class="button" href="#work">See client work</a></div>
       </div>
     </section>
-    <section class="section" id="work"><div class="container">
+    <section class="section light" id="work"><div class="container">
       <div class="work-heading"><h2>Client work</h2><p>Websites, content and operating tools for healthcare, wellness, education, events and commerce.</p></div>
       <ul class="portfolio" aria-label="Client case studies">${portfolio}</ul>
     </div></section>
-    <section class="section light" id="services"><div class="container two-up">
+    <section class="section" id="services"><div class="container two-up">
       <div><p class="label">Services</p><h2>A creative and technology studio for growth.</h2><p class="intro">Every engagement is scoped around the outcome, channels, production, systems, and operating effort it actually needs.</p></div>
       <ul class="service-list">${serviceList}</ul>
     </div></section>
@@ -205,7 +205,7 @@ function clientPage(client: MediaHubClient): string {
   )).join("");
 
   return documentPage(`${client.name} client work | bapX MediaHub`, client.summary, `/clients/${client.slug}/`, `
-    <section class="section case-hero"><div class="container">
+    <section class="section light case-hero"><div class="container">
       <a class="case-back" href="/#work">Back to client work</a>
       <div class="case-header">
         <div><p class="label">${escapeHtml(client.category)}</p><h1>${escapeHtml(client.name)}</h1><p class="intro">${escapeHtml(client.summary)}</p><div class="actions">${links}</div></div>

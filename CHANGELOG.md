@@ -4,7 +4,7 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 ## Unreleased
 
-- Update the MediaHub portfolio grid and shared case-study layout, use the supplied AuraEdu logo, and add Dr. Guhan Ramasamy and Saaga Surgical Centre. Explain the customer CMS, CRM, support and operator agents, and Markdown publishing workflows.
+- Update the MediaHub portfolio grid and shared case-study layout with unboxed client logos. Add Dr. Guhan Ramasamy and Saaga Surgical Centre, use the supplied Saaga and AuraEdu marks, and explain the customer CMS, CRM, agent, and Markdown publishing workflows.
 
 - Link signup from the landing page, Docs, MediaHub and sign-in and show Account and Help to signed-in members.
 

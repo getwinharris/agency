@@ -116,7 +116,7 @@ export const mediahubClients = [
       "Owner administration for catalogue, orders, content, media, email, integrations, and support",
     ],
     operating: "Sri Panchami is the commerce reference deployment of the bapX Native PHP Business Platform. Server-rendered PHP serves the shop, while hosted MySQL holds the catalogue, customers and orders. The journal and help centre publish from files in the same product.",
-    logo: "/mediahub/sri-panchami-spiritual.jpeg",
+    logo: "/mediahub/sri-panchami-spiritual.webp",
     logoAlt: "Sri Panchami Spiritual logo",
     links: [
       { label: "Live website", href: "https://sripanchamispiritual.com/", kind: "website" },
@@ -275,7 +275,7 @@ export const mediahubClients = [
       "Channel-level customer contact and enquiry paths without a separate website claim",
     ],
     operating: "The content moves between accessible technology explainers and condition-specific education. Public examples cover personalised 3D scanning and transmetatarsal amputation, showing a useful specialist-content approach instead of repetitive sales posts.",
-    logo: "/mediahub/happy-feet-erode.jpg",
+    logo: "/mediahub/happy-feet-erode.webp",
     logoAlt: "Happy Feet Foot Care Centre logo",
     links: [
       { label: "Instagram", href: "https://www.instagram.com/happyfeeterode/", kind: "social" },
