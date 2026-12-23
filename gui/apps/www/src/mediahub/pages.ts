@@ -153,7 +153,7 @@ function homePage(): string {
         <p class="label">Creative and technology studio</p>
         <h1><!--agency-headline-->Build your brand. Make it work.<!--/agency-headline--></h1>
         <p class="intro">Identity, campaigns, websites, and the CMS, CRM and support tools your team uses every day.</p>
-        <div class="actions"><a class="button button-primary" href="#brief">Start a project brief <span aria-hidden="true">↗</span></a><a class="button" href="#work">See client work <span aria-hidden="true">↓</span></a></div>
+        <div class="actions"><a class="button button-primary" href="#brief">Start a project brief <span aria-hidden="true">→</span></a><a class="button" href="#work">See client work <span aria-hidden="true">↓</span></a></div>
       </div>
     </section>
     <section class="section light client-work" id="work" aria-labelledby="client-work-title" data-client-rail>
@@ -171,7 +171,7 @@ function homePage(): string {
         <button type="button" data-client-motion aria-label="Pause client logo motion" aria-controls="client-cases">Pause</button>
         <button type="button" data-client-next aria-label="Next client logos" aria-controls="client-cases">→</button>
       </div>
-      <div class="client-hint" data-client-hint aria-hidden="true" hidden>Click to view case study <span>↗</span></div>
+      <div class="client-hint" data-client-hint aria-hidden="true" hidden>Click to view case study <span>→</span></div>
     </section>
     <section class="section studio-services" id="services"><div class="container">
       <div class="work-heading"><h2>How we can help</h2><p>Choose a service to start a brief. We’ll scope the work around your audience, goals and operating needs.</p></div>
@@ -199,7 +199,7 @@ function youtubeVideoId(href: string): string | null {
 }
 
 function socialSection(social: NonNullable<MediaHubClient["social"]>): string {
-  const examples = social.examples.map((example) => `<a href="${escapeHtml(example.href)}" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(example.label)}</span><strong>${escapeHtml(example.title)}</strong><span aria-hidden="true">↗</span></a>`).join("");
+  const examples = social.examples.map((example) => `<a href="${escapeHtml(example.href)}" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(example.label)}</span><strong>${escapeHtml(example.title)}</strong><span aria-hidden="true">→</span></a>`).join("");
   const videos = social.examples.flatMap((example) => {
     const videoId = youtubeVideoId(example.href);
     return videoId ? [`<figure><iframe src="https://www.youtube-nocookie.com/embed/${videoId}" title="${escapeHtml(example.title)}" loading="lazy" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe><figcaption>${escapeHtml(example.title)}</figcaption></figure>`] : [];

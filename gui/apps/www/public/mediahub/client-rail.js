@@ -143,11 +143,16 @@ if (rail) {
     clearHint();
     schedule();
   });
-  viewport.addEventListener("pointerdown", clearHint);
+  viewport.addEventListener("pointerdown", (event) => {
+    clearHint();
+    if (event.pointerType === "touch") velocity = 0;
+  });
   viewport.addEventListener("touchstart", (event) => {
     const contact = event.touches[0];
     touchStart = { x: contact.clientX, y: contact.clientY };
+    // Keep the hit target under the finger, even at the leading/trailing edge.
     movement = undefined;
+    velocity = 0;
     schedule();
   }, { passive: true });
   viewport.addEventListener("touchmove", (event) => {

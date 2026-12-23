@@ -31,7 +31,7 @@ function agentIcon(id: string) {
 }
 
 function worktreeCard({ id, agent, branch, task, unavailable }: SampleAgent, selectable = false, visible = true) {
-  return `<li data-demo-worktree="${id}" class="demo-branch demo-reveal${selectable ? " demo-agent-spotlight" : ""}"${selectable ? `
+  return `<li class="demo-branch demo-reveal${selectable ? " demo-agent-spotlight" : ""}"${selectable ? `
     id="demo-agent-${id}" data-demo-agent-card${unavailable ? " data-demo-agent-unavailable" : ""}` : ""}${visible ? "" : " hidden"}>
     <div class="demo-branch-heading">
       <strong class="demo-agent-identity">${agentIcon(id)}<span>${agent}</span></strong>
@@ -97,7 +97,7 @@ export function sessionWalkthrough() {
   const outline = steps.map(({ id, label }, index) => `
     <li><button type="button" data-demo-step aria-pressed="${index === 0}" aria-controls="demo-${id}" aria-describedby="demo-${id}-hint" disabled>${label}</button></li>`).join("");
   const screens = steps.map(({ id, label, title, context, description, duration, screen }, index) => `
-    <article id="demo-${id}" class="demo-panel" data-demo-panel data-duration="${duration}" aria-label="${label} preview"${index === 0 || id === "run" ? "" : " hidden"}>
+    <article id="demo-${id}" class="demo-panel" data-demo-panel data-duration="${duration}" aria-label="${label} preview"${index === 0 ? "" : " hidden"}>
       <p class="demo-context">${context}</p>
       <h3>${title}</h3>
       <p id="demo-${id}-hint" class="demo-hint">${description}</p>

@@ -9,7 +9,6 @@ if (demo) {
   const agents = [...demo.querySelectorAll("[data-demo-agent]")];
   const agentCards = [...demo.querySelectorAll("[data-demo-agent-card]")];
   const runPanel = agentPicker.closest("[data-demo-panel]");
-  const runStep = panels.indexOf(runPanel);
   const configuredAgents = agents.map((_, index) => index)
     .filter((index) => !agentCards[index].hasAttribute("data-demo-agent-unavailable"));
   const playLabels = {
@@ -31,7 +30,6 @@ if (demo) {
   }
 
   function showStep(index) {
-    delete runPanel.dataset.featuredWorktree;
     active = index;
     for (const [position, step] of steps.entries()) {
       const selected = position === index;
@@ -58,7 +56,6 @@ if (demo) {
   }
 
   function showAgent(index) {
-    delete runPanel.dataset.featuredWorktree;
     activeAgent = index;
     for (const [position, button] of agents.entries()) {
       const selected = position === index;
@@ -96,19 +93,6 @@ if (demo) {
     });
   }
 
-  for (const link of document.querySelectorAll("[data-demo-open-agent]")) {
-    link.addEventListener("click", (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const agent = link.dataset.demoOpenAgent;
-      const selection = agents.findIndex((button) => button.getAttribute("aria-controls") === `demo-agent-${agent}`);
-      window.clearTimeout(timer);
-      setPlayback("ready");
-      showAgent(selection < 0 ? configuredAgents[0] : selection);
-      showStep(runStep);
-      runPanel.dataset.featuredWorktree = agent;
-    });
-  }
-
   function pausePlayback() {
     window.clearTimeout(timer);
     remaining = Math.max(0, remaining - (performance.now() - startedAt));
@@ -143,8 +127,6 @@ if (demo) {
     scheduleNextStep();
   });
 
-  if (window.location.hash === "#" + runPanel.id) showStep(runStep);
-  else runPanel.hidden = true;
   setPlayback("ready");
   play.hidden = false;
   agentPicker.hidden = false;

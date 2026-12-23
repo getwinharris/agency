@@ -50,10 +50,10 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .hero-art, .hero::after { position: absolute; z-index: -1; inset: 0; inline-size: 100%; block-size: 100%; }
 .hero-art { object-fit: cover; object-position: center; }
 .hero::after { content: ""; background: linear-gradient(90deg, #0b0910 0%, #0b0910ea 24%, #0b091057 58%, #0b09100d 100%); }
-.hero-content { display: flex; min-block-size: min(640px, calc(90svh - 4.5rem)); flex-direction: column; justify-content: center; padding-block: clamp(3.5rem, 8vw, 7rem); }
+.hero-content { display: flex; min-block-size: min(610px, calc(90svh - 4.5rem)); flex-direction: column; justify-content: center; padding-block: clamp(3.25rem, 6vw, 5.45rem); }
 h1, h2 { font-weight: 580; line-height: 1.01; letter-spacing: -.052em; text-wrap: balance; }
 h1 { font-size: clamp(2.75rem, 5.5vw, 5.8rem); }
-.hero h1 { max-inline-size: 13ch; font-size: clamp(3.1rem, 7.4vw, 7.35rem); font-weight: 650; text-wrap: balance; color: #f6eeff; }
+.hero h1 { max-inline-size: 49rem; font-size: clamp(2.7rem, 6.7vw, 6.7rem); font-weight: 650; text-wrap: pretty; color: #f6eeff; }
 .hero-content .label { margin-block-end: clamp(1rem, 2.5vw, 2rem); color: #dec9f6; }
 .hero .intro { max-inline-size: 32rem; color: #ded6e8; }
 h2 { font-size: clamp(2rem, 4vw, 4.25rem); }
@@ -88,6 +88,10 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
 [data-client-rail][data-enhanced] .client-viewport { scrollbar-width: none; }
 .client-track { display: flex; gap: var(--logo-gap); inline-size: max-content; padding-inline: clamp(1.15rem, 4vw, 4rem); }
 .client-viewport[data-loop] .client-track { padding-inline: 0; }
+.client-viewport[data-loop]:not(:focus-within) {
+  --edge-fade: clamp(.5rem, 2.2vw, 2rem);
+  mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
+}
 .client-logos { display: flex; flex: none; gap: var(--logo-gap); list-style: none; padding: .4rem 0; margin: 0; }
 .client-logo {
   display: grid;
@@ -104,7 +108,9 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
   inline-size: 100%;
   block-size: clamp(3.6rem, 7.4vw, 6.7rem);
   object-fit: contain;
+  scale: var(--logo-scale, 1);
 }
+.client-logo[href="/clients/gut-conference/"] { --logo-scale: 1.35; }
 .client-logo:is(:hover, :focus-visible, :active) img { filter: drop-shadow(0 .45rem .65rem #39214638); }
 .client-controls { display: flex; justify-content: flex-end; gap: .35rem; padding-block-start: .75rem; }
 .client-controls button {
@@ -242,7 +248,8 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
   .mobile-links > div { position: absolute; inset: 100% 0 auto; display: grid; z-index: 1; padding: .5rem 1.15rem 1rem; border-block-end: 1px solid var(--line); background: var(--paper); }
   .mobile-links a { padding: .65rem 0; border-block-end: 1px solid var(--line); text-decoration: none; }
   .two-up, .work-heading, .case-header, .case-overview { grid-template-columns: 1fr; }
-  .hero-content { min-block-size: min(650px, calc(100svh - 4.5rem)); }
+  .hero-content { min-block-size: min(525px, calc(90svh - 4.5rem)); }
+  .hero h1 { max-inline-size: 26rem; font-size: clamp(2.15rem, 11vw, 4.75rem); }
   .hero-art { object-position: 63% center; }
   .hero::after { background: linear-gradient(105deg, #0b0910e6 10%, #0b0910a8 54%, #0b091057 100%); }
   .service-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -258,8 +265,8 @@ h3 { font-size: clamp(1.125rem, 2vw, 1.45rem); line-height: 1.2; }
 
 @media (prefers-reduced-motion: no-preference) {
   .client-logo img { transition: scale .28s cubic-bezier(.2, .65, .3, 1), filter .25s ease; }
-  .client-logo:is(:hover, :focus-visible) img { scale: 1.1; }
-  .client-logo:active img { scale: .94; }
+  .client-logo:is(:hover, :focus-visible) img { scale: calc(var(--logo-scale, 1) * 1.1); }
+  .client-logo:active img { scale: calc(var(--logo-scale, 1) * .94); }
   .client-hint { animation: client-hint-in .2s ease-out both; }
   .button { transition: border-color .2s ease, background .2s ease, scale .2s ease; }
   .button span, .service-list a > span:last-child { transition: transform .22s ease, background .22s ease, color .22s ease; }
