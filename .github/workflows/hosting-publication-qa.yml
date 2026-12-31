@@ -1,0 +1,54 @@
+name: Hosting operator publication acceptance (disposable)
+on:
+  push:
+    branches: ['qa/216-operator-publication']
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact QA base and apply only precomputed lock delta
+        run: |
+          test "$(git rev-parse HEAD^)" = 09af1bf2354b068adebb9406885118080dc5ecfc
+          git apply --unidiff-zero --check gui/tests/qa/fixtures/operator-publication-cli-lock.patch
+          git apply --unidiff-zero gui/tests/qa/fixtures/operator-publication-cli-lock.patch
+          test "$(git hash-object gui/pnpm-lock.yaml)" = c36b9aab04ec43e3aa80b15777e5af4aeb2c488c
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: gui/.nvmrc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.5'
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86
+        with:
+          package_json_file: gui/package.json
+      - name: Build actual installed CLI and bundled plugin
+        working-directory: gui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=bb-app --concurrency=2
+          pnpm --filter bb-plugin-hosting run test
+          pnpm exec turbo run typecheck --filter=bb-plugin-hosting --concurrency=2
+      - name: Build exact Core with existing lock
+        working-directory: core
+        run: |
+          rustup default stable
+          cargo build --locked
+      - name: Real CLI and Core acceptance (loopback-only network namespace, no secrets)
+        working-directory: gui
+        run: |
+          sudo unshare --net -- bash -euc '
+            ip link set dev lo up
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            cd "$1"
+            exec runuser -u "$2" -- env -i PATH="$3" "$4" --import tsx "$5" "$6" "$7"
+          ' _ "$PWD" "$(id -un)" "$PATH" "$(command -v node)" "$PWD/tests/qa/scripts/operator-publication-cli.mjs" "$GITHUB_WORKSPACE/core/target/debug/cloudroom" "$PWD/packages/bb-app"

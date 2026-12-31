@@ -116,6 +116,14 @@ const builtinDefinitions: Omit<BundledPluginDefinition, "autoInstall">[] = [
     pluginId: "plugin-api-tester",
     defaultEnabled: false,
   },
+  // Metadata-only Hosting plugin (QA-only operator publication probe below).
+  {
+    name: "hosting",
+    pluginId: "hosting",
+    defaultEnabled: true,
+    refuseMachineCliSubcommands: ["publication"],
+    relayRefusedSettings: { operatorPublicationToken: "all" },
+  },
   // RepoSync (docs/scopes/repo-sync.md): off until the user turns it on.
   {
     name: "repo-sync",
