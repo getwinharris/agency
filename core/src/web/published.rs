@@ -26,6 +26,17 @@ pub(super) struct PublishedSites {
 }
 
 impl PublishedSites {
+    pub(super) fn connector_revision(
+        &self,
+        grant: &crate::site_release::SiteGrant<'_>,
+    ) -> io::Result<String> {
+        self.store.confirmed_revision(grant)
+    }
+
+    pub(super) fn pilot_revision(&self) -> io::Result<Option<(String, bool)>> {
+        self.store.pilot_revision()
+    }
+
     pub(super) fn open(path: &Path) -> io::Result<Self> {
         Ok(Self {
             store: SiteStore::open(path)?,

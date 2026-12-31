@@ -599,6 +599,9 @@ export function installCloudroomRoutes(app: Hono, deps: AppDeps, plugins: Plugin
       if (error instanceof CloudroomError && error.code === "cloud_environment_account_changed") {
         throw new ApiError(409, error.code, error.message);
       }
+      if (error instanceof CloudroomError && error.code === "cloud_mcp_busy") {
+        throw new ApiError(503, error.code, error.message);
+      }
       throw new ApiError(error instanceof CloudroomError && error.status ? 400 : 503, "cloud_mcp", error instanceof Error ? error.message : String(error));
     }));
   });

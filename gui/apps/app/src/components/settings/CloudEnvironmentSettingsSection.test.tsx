@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
     gitlabConnection: vi.fn(),
     cloudSkills: vi.fn(),
     macMcpServers: vi.fn(),
+    setCloudMcp: vi.fn(),
     macVariables: vi.fn(),
     importMacVariables: vi.fn(),
     macClis: vi.fn(),
@@ -292,4 +293,25 @@ it("imports an offered local variable using the displayed account revision", asy
   const imports = await screen.findAllByRole("button", { name: /^Import$/ });
   fireEvent.click(imports[0]!);
   await waitFor(() => expect(mocks.cloudroom.importMacVariables).toHaveBeenCalledWith(["BAPX_QA_FIXTURE"], revisionA));
+});
+
+
+it("preserves the last confirmed MCP selection after a busy write and allows a retry", async () => {
+  mocks.connection.mockImplementation(async () => response(vendor()));
+  mocks.cloudroom.environment.mockResolvedValue({ ...environment, mcp: ["fixture-server"] });
+  mocks.cloudroom.macMcpServers.mockResolvedValue({ servers: [{ name: "fixture-server", macOnly: false }] });
+  mocks.cloudroom.setCloudMcp
+    .mockRejectedValueOnce(new Error("MCP settings are busy. Try again."))
+    .mockResolvedValueOnce(environment);
+  show();
+  const button = await screen.findByRole("button", { name: "fixture-server" });
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(button);
+  await screen.findByText("MCP settings are busy. Try again.");
+  expect(mocks.cloudroom.setCloudMcp).toHaveBeenCalledWith({ names: ["fixture-server"], cloud: false }, revisionA);
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  expect((button as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(button.getAttribute("aria-pressed")).toBe("false"));
+  expect(mocks.cloudroom.setCloudMcp).toHaveBeenCalledTimes(2);
 });

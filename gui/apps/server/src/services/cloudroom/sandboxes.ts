@@ -77,6 +77,7 @@ export type SandboxLogin = "claude" | "codex" | "pi" | "github" | "cursor" | "op
 /** GitHub projects also name their repository and cloud folder, so the website can build a template. */
 export type SandboxProject = { id: string; repository: string | null; folder: string };
 const RECHECK_MS = 60_000;
+const MCP_SETTINGS_QUEUE_WAIT_MS = 8_000;
 const DEEPAPI_RECHECK_MS = 30 * 60_000;
 const DEEPAPI_FOLDER = () => join(homedir(), ".deepapi");
 const DEEPAPI_MARK = "# Added by Cloudroom.";
@@ -977,7 +978,7 @@ export class SandboxDirectory {
   /** Gets the token the website refused as signed out, so the app signs out too and asks to sign in again. */
   onSignedOut: (token: string) => void = () => {};
   /** `woke` runs after each wake, so the Mac helper lists the new sandbox now instead of at its next minute check. */
-  constructor(readonly account: () => Promise<SandboxAccount | null>, private readonly woke: (thread: string) => void = () => {}, private readonly copiedFile = "") {}
+  constructor(readonly account: () => Promise<SandboxAccount | null>, private readonly woke: (thread: string) => void = () => {}, private readonly copiedFile = "", private readonly readMacMcpServers = macMcpServers) {}
 
   /** Aborted by each reset (#1940): requests sent before an account switch or sign-out never fill the next one's state. */
   private session = new AbortController();
@@ -1865,10 +1866,25 @@ export class SandboxDirectory {
   // Selection and refresh both write the same remote server map. Keep each
   // read/modify/write in order, including after a previous operation failed.
   private mcpWrite = Promise.resolve();
-  private withMcpWrite<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.mcpWrite.then(run);
+  private withMcpWrite<T>(run: () => Promise<T>, maxWaitMs?: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
+    const busy = () => new CloudroomError("MCP settings are busy. Try again.", 503, "cloud_mcp_busy");
+    const result = this.mcpWrite.then(() => {
+      clearTimeout(timer);
+      // If Settings already timed out waiting for the lane, do not perform
+      // its change when the preceding refresh eventually completes.
+      if (expired) throw busy();
+      return run();
+    });
     this.mcpWrite = result.then(() => {}, () => {});
-    return result;
+    if (maxWaitMs === undefined) return result;
+    return new Promise<T>((resolve, reject) => {
+      // Bound queue acquisition only. Do not abandon an in-flight remote write:
+      // its outcome could be unknown and a later write must not overtake it.
+      timer = setTimeout(() => { expired = true; reject(busy()); }, maxWaitMs);
+      result.then(resolve, reject);
+    });
   }
   /** Adds MCP servers from this Mac to the Cloud environment, or removes them. */
   setMacMcp(names: string[], cloud: boolean, revision: string): Promise<CloudEnvironment> {
@@ -1877,10 +1893,10 @@ export class SandboxDirectory {
       if (await this.environmentRevision() !== revision) {
         throw new CloudroomError(ACCOUNT_CHANGED, 409, "cloud_environment_account_changed");
       }
-      const servers = Object.fromEntries((await macMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
+      const servers = Object.fromEntries((await this.readMacMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
       if (!Object.keys(servers).length) throw new CloudroomError(`Those MCP servers only work on this ${COMPUTER}.`, 400);
       return this.environment({ action: "mcp", servers, remove: [] }, revision);
-    });
+    }, MCP_SETTINGS_QUEUE_WAIT_MS);
   }
   /** Copies edits to this Mac's MCP servers, such as a new key, to the ones already in the cloud. At most once a minute;
    *  never removes one, so a server missing for a moment stays in the cloud. */
@@ -1896,7 +1912,7 @@ export class SandboxDirectory {
     this.mcpRefresh = refresh;
     const names = (await this.environment({ action: "get" }, revision)).mcp;
     if (!names.length) return;
-    const servers = Object.fromEntries((await macMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
+    const servers = Object.fromEntries((await this.readMacMcpServers()).flatMap(({ name, server }) => server && names.includes(name) ? [[name, server]] : []));
     const digest = createHash("sha256").update(JSON.stringify(servers)).digest("hex");
     if (digest === refresh.digest || !Object.keys(servers).length) return;
     await this.environment({ action: "mcp", servers, remove: [] }, revision);

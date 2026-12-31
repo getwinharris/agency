@@ -2,7 +2,7 @@
 
 The [Public web Actions workflow](https://github.com/getwinharris/agency/actions/workflows/web.yml) builds and tests pull requests that change web inputs. Every push to `main` calls the existing App and Core checks on that revision before building, smoke testing, and publishing `ghcr.io/getwinharris/agency-web:<commit>`. The web job uploads the immutable image digest, revision, and checksummed Compose configuration as `agency-web-release`.
 
-The downstream `deploy` job connects to Hostinger using pinned SSH and passes the exact `main` SHA, run ID, and run attempt. Main pushes share one concurrency group with `queue: max`. The VPS verifies the successful App, Core, and web jobs for that run, checks that the candidate is in `main` history and advances the deployed revision, and downloads the matching release artifact. After verifying the digest, OCI revision, and Compose checksum, it updates only `agency-web`. Compose settings ship with the verified commit.
+The downstream `deploy` job connects to Hostinger using pinned SSH and passes the exact `main` SHA, run ID, and run attempt. If OpenSSH times out opening the initial TCP connection, the workflow dispatches one `deploy-retry` job on a fresh hosted runner using the same release identity and pinned host key. Authentication, host-key, remote-command and post-connection errors fail immediately. A successful first job that requested the retry still requires the retry job and live verification. Main pushes share one concurrency group with `queue: max`. The VPS verifies the successful App, Core, and web jobs for that run, checks that the candidate is in `main` history and advances the deployed revision, and downloads the matching release artifact. After verifying the digest, OCI revision, and Compose checksum, it updates only `agency-web`. Compose settings ship with the verified commit.
 
 The PR names a release owner and a browser verifier separate from the
 implementer. The owner records the merge SHA, run and attempt, and last observed
@@ -14,7 +14,7 @@ state and verify the new revision separately.
 
 1. Read the current `main` SHA and find the exact `push` run in [Public web](https://github.com/getwinharris/agency/actions/workflows/web.yml). Follow a queued or running attempt. For a failed App, Core, web or deploy job, inspect its log and rerun after a transient issue clears. A deploy-only rerun may reuse the successful upstream jobs and release artifact from the same run and SHA. If the artifact has expired, rerun all jobs. Changes to source or workflow code go through a new PR.
 2. If there is no run, check the repository’s [Actions tab](https://github.com/getwinharris/agency/actions). A maintainer can re-enable Actions if GitHub has paused the fork. Recheck the current SHA before taking further action. If the push still has no run to rerun, merge the next eligible PR through GitHub with green CI, independent QA on its exact head, and all blocking reviews resolved. Its new `main` SHA becomes the release candidate.
-3. For a failed deployment, inspect the `deploy` job and the matching `bapx-agency-web-release-<run>-<attempt>-<pid>.service` in the VPS journal. Check the recorded rollback before retrying. If a newer release has already deployed, verify that release and leave the older attempt superseded. Use the [verified release checks](#record-a-verified-release) after the deploy job succeeds.
+3. For a failed deployment, inspect the `deploy` and any `deploy-retry` job. If the connection reached the VPS, inspect the matching `bapx-agency-web-release-<run>-<attempt>-<pid>.service` in the VPS journal. Check the recorded rollback before retrying. If a newer release has already deployed, verify that release and leave the older attempt superseded. Use the [verified release checks](#record-a-verified-release) after the deploy job succeeds.
 4. If independent browser QA finds a confirmed regression after HTTP checks
    passed, record the live SHA, browser evidence, previous verified digest, and
    recovery owner on the PR. The release owner coordinates recovery with an
@@ -92,6 +92,16 @@ Failed checks restore and verify the previously healthy image and its routing co
 
 Sign in to Admin as `operator` to view MediaHub inquiries and publish changes to its homepage. The web data volume contains briefs, operator notes, and published copy. Keep backups private because these include contact details and consent.
 
+## Inspect platform DNS
+
+Sign in to the apex account window as an operator and open **Admin → Domains**.
+Choose a bapX DNS name and record type. **Check records** repeats the lookup
+through the web container’s configured recursive resolver. Its cached answer
+can differ from another network until the TTL expires. An empty record set,
+an absent name and a resolver failure appear separately. The registrar or
+authoritative DNS provider controls zone changes. Customer domain attachment
+and TLS issuance have their own verification gates.
+
 ## Verify the shared bapX account flow
 
 The public image serves the shared account window from `bapx.in`. Operators
@@ -123,7 +133,7 @@ device enrollment require the authorized sandbox path tracked in
 
 Use [release notes](../gui/docs/release-notes.md) for the public changes and their verification evidence. The desktop product version comes from [`gui/apps/desktop/package.json`](../gui/apps/desktop/package.json) at the deployed commit. Web releases have their own cadence and use the full `main` SHA as their revision.
 
-1. From the successful `Public web` run for the exact released `main` SHA, read `release.json` in the `agency-web-release` artifact. Confirm the SHA and immutable image digest match the Hostinger `last-good.json` receipt and the image's OCI revision label. Match the run and attempt to the `deploy` job and the VPS journal.
+1. From the successful `Public web` run for the exact released `main` SHA, read `release.json` in the `agency-web-release` artifact. Confirm the SHA and immutable image digest match the Hostinger `last-good.json` receipt and the image's OCI revision label. Match the run and attempt to the job that reached the VPS (`deploy` or `deploy-retry`) and the VPS journal.
 2. From the exact release checkout, run the same smoke checks as Public web CI
    over HTTPS with `./gui/apps/cli/bin/bapx-cli repo verify web --revision SHA --live`.
    Exercise the changed behavior in a browser. The independent verifier uses
@@ -153,6 +163,40 @@ sudo bash deploy/publish-site.sh ACCOUNT BUSINESS PROJECT
 The helper uses the verified web image from the deployment record. The native `cloudroom publish-site stage` command copies the approved build into an operator-private directory. Then `cloudroom publish-site release` runs once in the same image with a read-only snapshot and the writable `agency-web-sites` volume of the proxy's Compose project. The web service reads this separate volume at `/var/lib/bapx-sites`. The first release binds the label to the approved project. Run the same command for its next build.
 
 Check the certificate, index, and representative asset at [sandbox-check.app.bapx.in](https://sandbox-check.app.bapx.in/). Check that traversal attempts, `/healthz`, and `/api/admin/session` return 404 there and that the Admin host still requires authentication. Verify that a different hostname receives no project content. Use the configured first-party hosts for release revision checks. Preserve the site release volume on deployment and keep its backups private.
+
+## Issue a read-only site connection
+
+An operator must first confirm that the recipient is authorized for the
+specific account, business, project, and site. Issue one credential per
+client. The service refuses mismatched bindings and legacy publications
+without a release-level ownership record. Republish an approved project
+through its ordinary release process if that record is missing.
+
+Identify the running container for the verified release’s `agency-web` service
+in the existing Compose project. Set `WEB_CONTAINER` to its container ID.
+In a private directory outside the checkout, run:
+
+```sh
+(
+  umask 077
+  set -C
+  docker exec -i "$WEB_CONTAINER" bapx-core site-connector issue CLIENT SLUG ACCOUNT BUSINESS PROJECT > connection.json
+)
+```
+
+The private receipt holds the one-time bearer value `accessToken`, the
+non-secret `connectionId`, and `expiresAt` in Unix seconds. Deliver the
+bearer through the recipient's approved secret store. Keep receipts out of
+Git, logs, and issue trackers. Each grant expires after 24 hours. Revoke a
+connection early with the ID from its receipt:
+
+```sh
+docker exec -i "$WEB_CONTAINER" bapx-core site-connector revoke CONNECTION_ID
+```
+
+Calls to `bapx_site_status` inspect the selected publication through the
+existing read-only release volume. The web data volume holds the protected
+grants. See the [client guide](../gui/docs/configuration.md#read-a-published-sites-revision-over-mcp).
 
 ## Agency checkout script inventory
 
@@ -192,6 +236,31 @@ password, and TLS private key. A successful loopback staging run retains those
 resources for browser QA. Use the names printed by the verifier to remove its
 containers, networks, volumes, and temporary directory when QA is complete.
 
+For a two-revision Git rehearsal, run the verifier interactively on the
+development VPS.
+
+```sh
+TMPDIR=/var/tmp bash deploy/dynamic-pilot/verify.sh --git main EARLIER_SHA EXPECTED_BRANCH_SHA
+```
+
+Use full commit SHAs from `getwinharris/agency`. Both revisions must support
+the starter's password sign-in, customer signup, and revision header. Each preview
+proves that the customer receives 403 on Admin and the signed-in owner receives
+200. Cleanup removes the cloned Git repository and extracted build contexts.
+The verifier fetches the branch, checks its
+exact head and the earlier commit's ancestry, then opens the two previews in
+sequence on a loopback-only HTTPS port. Resolve the printed hostname to
+`127.0.0.1` and trust the printed CA for the test. Verify both revisions before
+entering the candidate SHA and image ID to approve the isolated release.
+Verify HTTPS again after release and rollback. The verifier checks that the
+same release volume retains both synthetic enquiries through restart and
+rollback. Preview uses a separate volume. This rehearsal uses a local approval
+and certificate and makes no DNS or production changes.
+
+If the development VPS has no default Docker bridge, set
+`BAPX_PILOT_BUILD_NETWORK=host` for the image builds. The app and proxy still
+run on dedicated fixture networks.
+
 ## Test the isolated customer app sample
 
 Public web runs the sample fixture after its PR web job passes. The fixture
@@ -211,3 +280,27 @@ bash deploy/app-sample/test.sh agency-app-sample:check "$sha"
 This is a local and PR CI fixture. The first-party Rust image and its release
 workflow remain independent of the sample. A public sample requires a
 separately reviewed deployment that meets the repository runtime policy.
+
+## Check the Stripe test environment
+
+In an isolated test deployment, mount an approved, owner-only JSON file read-only at
+`/run/secrets/bapx-stripe-test.json` for UID 10001. Keep the file outside the
+checkout and build context. The server reads it once at startup. Replace the file
+and restart the test service to rotate access. Revoke the old key in Stripe.
+Each restart clears the previous check. A missing or rejected file keeps the
+verification button disabled.
+
+Use the dedicated bapX sandbox. Set `account` to the expected Stripe account ID,
+`api_key` to a restricted Test key with read access to the account and prices,
+and `smart_price`, `pro_price`, `max_price` to three separate Stripe price IDs.
+Do not put live credentials or webhook signing secrets in this file.
+
+In the shared account window open Admin → Billing. Verify the test account and
+prices. The check reads the account and compares active, licensed, monthly INR
+prices against ₹500, ₹2,000 and ₹5,000 respectively. Requests are limited to
+one check per 30 seconds per process. Results are timestamps for the current
+process. A previous success does not establish current access after revocation.
+
+Checkout, webhook verification and subscription entitlements require separate
+acceptance in #198. Customer Razorpay credentials belong to a separate site
+integration. This check never creates a customer, subscription or payment.
