@@ -140,7 +140,7 @@ try {
   assert.notEqual(wrong.code,0,"cross-tenant issuance must fail");
   assertNoToken(wrong.stdout+wrong.stderr);
   coreProcess=start(core,["serve-web"],coreEnv);
-  await waitFor(`http://127.0.0.1:${webPort}/health`,async r=>r.ok&&(await r.json()).ready===true,coreProcess);
+  await waitFor(`http://127.0.0.1:${webPort}/healthz`,async r=>r.ok&&(await r.json()).ready===true,coreProcess);
   appProcess=start(process.execPath,[join(pkg,"dist/bb-app.js"),"--data-dir",data,"--server-port",String(appPort),"--host-daemon-port",String(daemonPort)],{
     ...env,BAPX_HOSTING_OPERATOR_FIXTURE:"1",BAPX_HOSTING_FIXTURE_CONNECTOR_URL:mcpUrl,
   });

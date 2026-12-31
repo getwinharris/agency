@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 0
       - name: Verify exact QA base and apply only precomputed lock delta
         run: |
           git merge-base --is-ancestor 09af1bf2354b068adebb9406885118080dc5ecfc HEAD
