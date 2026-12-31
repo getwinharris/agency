@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
+import { request } from "node:http";
 import { promisify } from "node:util";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -58,12 +59,14 @@ async function release(scope,text){
   assert.match(revision,/^[a-f0-9]{32}$/u);
   return revision;
 }
-async function waitFor(url,predicate,headers){
+async function waitFor(url,predicate,child){
+  let lastStatus = "no response";
   for(let attempt=0;attempt<120;attempt++){
-    try {const response=await fetch(url,{headers,signal:AbortSignal.timeout(500)});if(await predicate(response))return;} catch{}
+    if(child.exitCode!==null)throw Error(`fixture service exited (${child.exitCode}) before ${url}`);
+    try {const response=await fetch(url,{signal:AbortSignal.timeout(500)});lastStatus=response.status;if(await predicate(response))return;} catch{}
     await delay(500);
   }
-  throw Error("fixture service not ready");
+  throw Error(`fixture service not ready ${url}; last status ${lastStatus}`);
 }
 async function cliCall(args,extra={}){
   const result=await run(cli,args,{...env,...extra});
@@ -95,9 +98,16 @@ async function secret(token){
     assert.ok((await readFile(file,"utf8"))===token,"secret storage content mismatch");
   }
 }
-async function rawCall(token,args){
-  const r=await fetch(mcpUrl,{method:"POST",headers:{host:"bapx.in","authorization":`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"bapx_site_status",arguments:args}})});
-  const body=await r.text();assertNoToken(body);return {status:r.status,json:body?JSON.parse(body):null};
+async function rawCall(token,args,host="bapx.in"){
+  const payload=JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"bapx_site_status",arguments:args}});
+  const value=await new Promise((resolve,reject)=>{
+    const req=request(mcpUrl,{method:"POST",headers:{host,"authorization":`Bearer ${token}`,"content-type":"application/json","content-length":Buffer.byteLength(payload)},signal:AbortSignal.timeout(5000),agent:false},res=>{
+      const chunks=[];let size=0;
+      res.on("data",chunk=>{size+=chunk.length;if(size>16384)res.destroy(new Error("oversize response"));else chunks.push(chunk)});
+      res.once("error",reject);res.once("end",()=>resolve({status:res.statusCode,body:Buffer.concat(chunks).toString("utf8")}));
+    });req.once("error",reject);req.end(payload);
+  });
+  assertNoToken(value.body);return {status:value.status,json:value.body?JSON.parse(value.body):null};
 }
 function assertPublication(receipt,scope,revision){
   assert.deepEqual(receipt,{
@@ -130,11 +140,11 @@ try {
   assert.notEqual(wrong.code,0,"cross-tenant issuance must fail");
   assertNoToken(wrong.stdout+wrong.stderr);
   coreProcess=start(core,["serve-web"],coreEnv);
-  await waitFor(`http://127.0.0.1:${webPort}/`,r=>r.ok,{host:"bapx.in"});
+  await waitFor(`http://127.0.0.1:${webPort}/health`,async r=>r.ok&&(await r.json()).ready===true,coreProcess);
   appProcess=start(process.execPath,[join(pkg,"dist/bb-app.js"),"--data-dir",data,"--server-port",String(appPort),"--host-daemon-port",String(daemonPort)],{
     ...env,BAPX_HOSTING_OPERATOR_FIXTURE:"1",BAPX_HOSTING_FIXTURE_CONNECTOR_URL:mcpUrl,
   });
-  await waitFor(appUrl+"/health",async r=>r.ok&&(await r.json()).ok===true);
+  await waitFor(appUrl+"/health",async r=>r.ok&&(await r.json()).ok===true,appProcess);
   // Actual installed plugin discovery; no synthetic SDK registration stub.
   let listed;
   for(let i=0;i<90;i++){
@@ -155,6 +165,7 @@ try {
 
   const raw=await rawCall(grantA.accessToken,{slug:b[0],project:b[3]});
   assert.equal(raw.status,200);assert.equal(raw.json.error.code,-32602);
+  assert.equal((await rawCall(grantA.accessToken,{},"docs.bapx.in")).status,404);
   const hints=await publication(2,{ROOM_PROJECT_ID:b[3],ROOM_THREAD_ID:"forged-thread"});
   assert.equal(hints.error.code,"managed_context_not_authorized");
   assert.notEqual((await cliCall(["hosting","publication","--json","--site",b[0]])).code,0);

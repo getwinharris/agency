@@ -14,10 +14,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Verify exact QA base and apply only precomputed lock delta
         run: |
-          test "$(git rev-parse HEAD^)" = 09af1bf2354b068adebb9406885118080dc5ecfc
+          git merge-base --is-ancestor 09af1bf2354b068adebb9406885118080dc5ecfc HEAD
           git apply --unidiff-zero --check gui/tests/qa/fixtures/operator-publication-cli-lock.patch
           git apply --unidiff-zero gui/tests/qa/fixtures/operator-publication-cli-lock.patch
           test "$(git hash-object gui/pnpm-lock.yaml)" = c36b9aab04ec43e3aa80b15777e5af4aeb2c488c

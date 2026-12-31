@@ -1,3 +1,4 @@
+import { request } from "node:http";
 import {
   PluginCliError,
   cliCommand,
@@ -105,36 +106,41 @@ async function fetchPublication(endpoint: URL, token: string, signal?: AbortSign
   if (!/^bapx_mcp_[0-9a-f]{64}$/u.test(token)) return fixtureFailure("publication_grant_invalid");
   try {
     const timeout = AbortSignal.timeout(5_000);
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "host": "bapx.in",
-        "content-type": "application/json",
-        "accept": "application/json",
-        "authorization": `Bearer ${token}`,
-      },
-      redirect: "error",
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      body: JSON.stringify({ jsonrpc: "2.0", id: "fixture-publication", method: "tools/call", params: { name: "bapx_site_status", arguments: {} } }),
+    const body = JSON.stringify({ jsonrpc: "2.0", id: "fixture-publication", method: "tools/call", params: { name: "bapx_site_status", arguments: {} } });
+    // Node fetch overrides Host for an IP URL. The actual connector requires
+    // the apex Host, so use explicit HTTP with no redirect or proxy handling.
+    const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const req = request(endpoint, {
+        method: "POST",
+        headers: {
+          host: "bapx.in",
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(body),
+          accept: "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        agent: false,
+      }, (res) => {
+        let size = 0;
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.byteLength;
+          if (size > 16 * 1024) {
+            res.destroy(new Error("publication response too large"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.once("error", reject);
+        res.once("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+      });
+      req.once("error", reject);
+      req.end(body);
     });
     if (response.status === 401) return fixtureFailure("publication_grant_denied");
-    if (!response.ok || !response.body) return fixtureFailure("publication_unavailable");
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    try {
-      while (true) {
-        const next = await reader.read();
-        if (next.done) break;
-        size += next.value.byteLength;
-        if (size > 16 * 1024) {
-          await reader.cancel();
-          return fixtureFailure("publication_response_invalid");
-        }
-        chunks.push(next.value);
-      }
-    } finally { reader.releaseLock(); }
-    const rpc = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (response.status !== 200) return fixtureFailure("publication_unavailable");
+    const rpc = JSON.parse(response.body);
     if (rpc.jsonrpc !== "2.0" || rpc.id !== "fixture-publication" || rpc.error ||
       rpc.result?.isError || rpc.result?.content?.length !== 1 ||
       rpc.result.content[0]?.type !== "text") return fixtureFailure("publication_unavailable");
