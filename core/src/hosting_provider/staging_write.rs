@@ -267,7 +267,7 @@ fn matches_target(observed: &Observed, target: &Path) -> bool {
     let Some(expected) = target.to_str() else { return false };
     observed.ssl
         && observed.paths.custom_docroot.trim_end_matches('/') == expected
-        && observed.paths.document_root.trim_end_matches('/') == expected.as_ref()
+        && observed.paths.document_root.trim_end_matches('/') == expected
 }
 
 #[derive(Serialize)]
@@ -369,7 +369,13 @@ pub fn run_write_fixture(
         // A deliberate fixture-only verifier interruption after the actual call.
         return Ok(receipt(operation, revision, 1, false, "verification_interrupted", false));
     }
-    let lost = matches!(operation, Operation::Lost) || response.is_err();
+    // Drop the actual response in the lost-receipt mode, as though the
+    // transport ended after submission but before receiving its outcome.
+    let response = if matches!(operation, Operation::Lost) {
+        drop(response);
+        Err(TransportFailure)
+    } else { response };
+    let lost = response.is_err();
     let after = match observe(&transport) {
         Ok(Some(value)) => value,
         _ => return Ok(receipt(operation, revision, 1, false, "native_readback_failed", false)),
