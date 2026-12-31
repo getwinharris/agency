@@ -1,11 +1,11 @@
 //! Explicitly isolated Hestia HTTPS transport; never constructed by production APIs.
 
 use super::{
-    DomainRead, HESTIA_SOURCE_PIN, HestiaReadTransport, MAX_PROVIDER_RESPONSE_BYTES,
+    DomainRead, HestiaReadTransport, MAX_PROVIDER_RESPONSE_BYTES,
     NativeReadResponse, ProviderEvidence, ReadError, TransportFailure, read_native,
 };
 use reqwest::{Certificate, Url, redirect::Policy};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, File, OpenOptions},
     io::Read,
@@ -16,7 +16,15 @@ use std::{
     time::Duration,
 };
 
+// Test-only replay of the exact stable candidate; never merge this branch.
+const FIXTURE_SOURCE_PIN: &str = "d84cc0afba6e5ee785009aa04569d8a017e86a4a";
 const COMMAND: &str = "v-list-web-domain";
+
+#[cfg(feature = "hosting-read-staging")]
+#[path = "staging_write.rs"]
+mod staging_write;
+#[cfg(feature = "hosting-read-staging")]
+pub use staging_write::{WriteFixtureReceipt, run_write_fixture};
 const MAX_PROOF_BYTES: u64 = 8 * 1024;
 const MAX_CERT_BYTES: u64 = 64 * 1024;
 const DEADLINE: Duration = Duration::from_secs(8);
@@ -38,7 +46,7 @@ struct CredentialProof {
 
 impl CredentialProof {
     fn valid(&self) -> bool {
-        self.source_revision == HESTIA_SOURCE_PIN
+        self.source_revision == FIXTURE_SOURCE_PIN
             && panel_user(&self.native_owner)
             && panel_user(&self.native_root_user)
             && self.native_owner != self.native_root_user
@@ -230,7 +238,7 @@ fn probe(transport: &StagingTransport) -> Result<ProbeReceipt, ReadError> {
         .map_err(|_| ReadError::ProviderTransportFailed)?;
     let row = read_native(response, &transport.proof.hostname)?;
     Ok(ProbeReceipt {
-        provider_source_revision: HESTIA_SOURCE_PIN,
+        provider_source_revision: FIXTURE_SOURCE_PIN,
         hostname: transport.proof.hostname.clone(),
         suspended: row.suspended.yes(),
         ssl_configured: row.ssl.yes(),
@@ -239,7 +247,7 @@ fn probe(transport: &StagingTransport) -> Result<ProbeReceipt, ReadError> {
     })
 }
 
-fn read_proof(path: &Path) -> Result<CredentialProof, ReadError> {
+fn read_private_json<T: DeserializeOwned>(path: &Path) -> Result<T, ReadError> {
     let denied = |_| ReadError::ProviderUnverified;
     let parent = path
         .parent()
@@ -280,6 +288,10 @@ fn read_proof(path: &Path) -> Result<CredentialProof, ReadError> {
         return Err(ReadError::ProviderUnverified);
     }
     serde_json::from_slice(&bytes).map_err(|_| ReadError::ProviderUnverified)
+}
+
+fn read_proof(path: &Path) -> Result<CredentialProof, ReadError> {
+    read_private_json(path)
 }
 
 /// Operator-only standalone fixture probe, deliberately not a managed grant
@@ -332,7 +344,7 @@ mod tests {
 
     fn proof() -> CredentialProof {
         CredentialProof {
-            source_revision: HESTIA_SOURCE_PIN.into(),
+            source_revision: FIXTURE_SOURCE_PIN.into(),
             native_owner: "fixture-a".into(),
             native_root_user: "admin".into(),
             native_commands: vec![COMMAND.into()],
@@ -542,7 +554,7 @@ mod tests {
         let certs = Certs::new();
         let path = certs.0.join("proof.json");
         let sample = serde_json::json!({
-            "sourceRevision": HESTIA_SOURCE_PIN,
+            "sourceRevision": FIXTURE_SOURCE_PIN,
             "nativeOwner": "fixture-a",
             "nativeRootUser": "admin",
             "nativeCommands": [COMMAND],
@@ -578,6 +590,22 @@ mod tests {
         assert!(read_proof(&path).is_err());
         fs::write(&path, b"{ malformed").unwrap();
         assert!(read_proof(&path).is_err());
+    }
+
+    #[test]
+    fn isolated_release_candidate_does_not_promote_production_contract_pin() {
+        let production_pin = super::super::HESTIA_SOURCE_PIN;
+        assert_eq!(production_pin, "6e1d84cb7a64f9840e8f702e0f31fc17c8127bc0");
+        assert_ne!(FIXTURE_SOURCE_PIN, production_pin);
+        let certs = Certs::new();
+        let transport = StagingTransport::new(
+            proof(),
+            "127.0.0.1:8083".parse().unwrap(),
+            "hestia.local.test",
+            &certs.ca(),
+        ).unwrap();
+        assert_eq!(transport.evidence().source_revision, FIXTURE_SOURCE_PIN);
+        assert!(!super::super::verified_provider(&transport.evidence()));
     }
 
     #[test]
