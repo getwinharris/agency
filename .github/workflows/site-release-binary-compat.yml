@@ -1,0 +1,254 @@
+# QA-only branch workflow. Never merge or publish these disposable images.
+name: Legacy site publication binary rollback compatibility
+on:
+  pull_request:
+    branches:
+      - bapx/site-release-durable-reservation
+    types:
+      - opened
+      - synchronize
+      - reopened
+permissions:
+  contents: read
+jobs:
+  rollback:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'qa/site-release-binary-compat'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OLD_SHA: 50551f2fed88f16e88e53845b6a48cbb0b7dee3f
+      NEW_SHA: b559be8de92e59c84d1b8d33cb72b6605ce98673
+      OLD_REGISTRY_IMAGE: ghcr.io/getwinharris/agency-web@sha256:bdca0ee0310da2b13dc58ce124464f3aa3745734f555ac4b4cdf65f6a12472f0
+    steps:
+      - name: Checkout exact reviewed candidate source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: "b559be8de92e59c84d1b8d33cb72b6605ce98673"
+          persist-credentials: false
+      - name: Verify candidate and build its existing web image
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$NEW_SHA"
+          test "$(git hash-object core/src/site_release.rs)" = '9f5ad151a8b1b51737cb15dda398f0964362f22c'
+          test "$(git hash-object core/src/site_release/managed.rs)" = '9efcf97430a9fa540c1693f24e66ca009de2ad4f'
+          docker build --file deploy/web.Dockerfile --tag agency-web:qa-candidate \
+            --build-arg "BAPX_WEB_REVISION=$NEW_SHA" \
+            --label "org.opencontainers.image.revision=$NEW_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          test "$(docker image inspect -f '{{.Config.User}}' agency-web:qa-candidate)" = '10001:10001'
+      - name: Pull exact previous verified image without credentials
+        id: old
+        run: |
+          set -euo pipefail
+          if docker pull "$OLD_REGISTRY_IMAGE"; then
+            test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$OLD_REGISTRY_IMAGE")" = "$OLD_SHA"
+            test "$(docker image inspect -f '{{.Config.User}}' "$OLD_REGISTRY_IMAGE")" = '10001:10001'
+            docker image inspect -f '{{join .RepoDigests "\n"}}' "$OLD_REGISTRY_IMAGE" | grep -Fx "$OLD_REGISTRY_IMAGE"
+            docker tag "$OLD_REGISTRY_IMAGE" agency-web:qa-previous
+            echo "source=verified-registry-digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "Exact registry digest unavailable without credentials; rebuild exact previous source only"
+            echo "source=exact-source-rebuild" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout exact previous source only if registry unavailable
+        if: steps.old.outputs.source == 'exact-source-rebuild'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: "50551f2fed88f16e88e53845b6a48cbb0b7dee3f"
+          path: .qa-previous-source
+          persist-credentials: false
+      - name: Rebuild existing previous web image if required
+        if: steps.old.outputs.source == 'exact-source-rebuild'
+        working-directory: .qa-previous-source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$OLD_SHA"
+          docker build --file deploy/web.Dockerfile --tag agency-web:qa-previous \
+            --build-arg "BAPX_WEB_REVISION=$OLD_SHA" \
+            --label "org.opencontainers.image.revision=$OLD_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          test "$(docker image inspect -f '{{.Config.User}}' agency-web:qa-previous)" = '10001:10001'
+      - name: Actual old to candidate to old publication on one named volume
+        env:
+          PREVIOUS_IMAGE_SOURCE: ${{ steps.old.outputs.source }}
+        run: |
+          set -euo pipefail
+          old=agency-web:qa-previous
+          new=agency-web:qa-candidate
+          volume="bapx-legacy-compat-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          reader="bapx-legacy-reader-${GITHUB_RUN_ID}"
+          work="$(mktemp -d "$RUNNER_TEMP/bapx-legacy-compat.XXXXXXXX")"
+          cleanup() {
+            status=$?
+            trap - EXIT
+            docker rm -f "$reader" >/dev/null 2>&1 || true
+            docker volume rm "$volume" >/dev/null 2>&1 || status=1
+            rm -rf -- "$work"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$old")" = "$OLD_SHA"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$new")" = "$NEW_SHA"
+          for image in "$old" "$new"; do
+            test "$(docker image inspect -f '{{.Config.User}}' "$image")" = '10001:10001'
+            docker run --rm --pull never --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --entrypoint /usr/local/bin/cloudroom "$image" --version
+          done
+          echo "Previous image origin: $PREVIOUS_IMAGE_SOURCE"
+          docker volume create "$volume" >/dev/null
+          # Compose normally initializes the image-owned volume. Copy-up here
+          # first uses the actual previous image and read-only volume mount.
+          docker run --rm --pull never --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --mount "type=volume,source=$volume,target=/var/lib/bapx-sites,readonly" \
+            --entrypoint /bin/sh "$old" -eu -c '
+              test "$(id -u):$(id -g)" = 10001:10001
+              test "$(stat -c "%u:%g:%a" /var/lib/bapx-sites)" = 10001:10001:700
+            '
+          for release in a b sibling; do
+            mkdir -m 755 "$work/$release"
+            mkdir -m 755 "$work/$release/assets"
+          done
+          printf 'synthetic approved A\n' > "$work/a/index.html"
+          printf 'synthetic approved B\n' > "$work/b/index.html"
+          printf 'synthetic unchanged sibling\n' > "$work/sibling/index.html"
+          printf 'asset A\n' > "$work/a/assets/app.js"
+          printf 'asset B\n' > "$work/b/assets/app.js"
+          printf 'asset sibling\n' > "$work/sibling/assets/app.js"
+          chmod 644 "$work"/{a,b,sibling}/index.html "$work"/{a,b,sibling}/assets/app.js
+
+          publish() {
+            local image=$1 source=$2 slug=$3 account=$4 project=$5 result revision
+            result=$(docker run --rm --pull never --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges \
+              --mount "type=bind,source=$work/$source,target=/srv/bapx-site-dist,readonly" \
+              --mount "type=volume,source=$volume,target=/var/lib/bapx-sites,volume-nocopy" \
+              --entrypoint /usr/local/bin/cloudroom "$image" \
+              publish-site release /srv/bapx-site-dist /var/lib/bapx-sites \
+                "$slug" "$account" compat-business "$project")
+            revision=$(awk '{print $2}' <<< "$result")
+            [[ "$revision" =~ ^[a-f0-9]{32}$ ]]
+            printf '%s\n' "$revision"
+          }
+
+          volume_shell() {
+            local image=$1; shift
+            docker run --rm --pull never --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges \
+              --mount "type=volume,source=$volume,target=/var/lib/bapx-sites,readonly" \
+              --entrypoint /bin/sh "$image" -eu -c "$1" sh "${@:2}"
+          }
+
+          probe() {
+            local host=$1 path=$2 expected=$3
+            timeout 10 docker exec "$reader" /bin/bash -ec '
+              exec 3<>/dev/tcp/127.0.0.1/8080
+              printf "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" "$2" "$1" >&3
+              cat <&3
+            ' bash "$host" "$path" > "$work/http-response" 2>/dev/null || return 1
+            python3 - "$work/http-response" "$expected" <<'PY'
+          import http.client
+          import io
+          import sys
+          from pathlib import Path
+          class ResponseSocket:
+              def makefile(self, *args, **kwargs):
+                  return io.BytesIO(Path(sys.argv[1]).read_bytes())
+          response = http.client.HTTPResponse(ResponseSocket())
+          response.begin()
+          assert response.status == 200
+          expected = Path(sys.argv[2]).read_bytes()
+          body = response.read(len(expected) + 1)
+          assert body == expected
+          PY
+          }
+
+          verify_reader() {
+            local image=$1 source=$2 ready=0
+            docker run --detach --rm --pull never --name "$reader" \
+              --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /var/lib/bapx-web:rw,nosuid,nodev,noexec,size=16m,uid=10001,gid=10001,mode=0700 \
+              --mount "type=volume,source=$volume,target=/var/lib/bapx-sites,readonly" \
+              --env BAPX_ACCOUNTS_ENABLED=0 --env BAPX_SITE_RELEASE_ROOT=/var/lib/bapx-sites "$image" >/dev/null
+            for attempt in {1..25}; do
+              # Probe only this loopback reader; no DNS/public request.
+              if probe compat-primary.app.bapx.in / "$work/$source/index.html"; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            test "$ready" = 1
+            probe compat-primary.app.bapx.in /assets/app.js "$work/$source/assets/app.js"
+            probe compat-sibling.app.bapx.in / "$work/sibling/index.html"
+            probe compat-sibling.app.bapx.in /assets/app.js "$work/sibling/assets/app.js"
+            docker rm -f "$reader" >/dev/null
+          }
+
+          # A and unrelated sibling are created by the exact old binary, both
+          # with the same UID/volume as the deployed operator helper.
+          a=$(publish "$old" a compat-primary qa-owner-a qa-primary)
+          sibling=$(publish "$old" sibling compat-sibling qa-owner-b qa-sibling)
+          volume_shell "$old" '
+            cd /var/lib/bapx-sites
+            test "$(cat compat-primary/current)" = "$1"
+            test "$(cat compat-sibling/current)" = "$2"
+            test "$(cat compat-primary/owner)" = "qa-owner-a/compat-business/qa-primary"
+            test "$(cat compat-sibling/owner)" = "qa-owner-b/compat-business/qa-sibling"
+            test ! -e compat-primary/.site-release-lock
+            test ! -e compat-sibling/.site-release-lock
+            test ! -e compat-primary/.managed-release-intent
+          ' "$a" "$sibling"
+          verify_reader "$old" a
+
+          # New writer selects B and creates exactly one private persistent
+          # lock for the existing primary site; the old read-only image sees B.
+          b=$(publish "$new" b compat-primary qa-owner-a qa-primary)
+          test "$a" != "$b"
+          lock=$(volume_shell "$new" '
+            cd /var/lib/bapx-sites
+            test "$(cat compat-primary/current)" = "$1"
+            test "$(cat compat-sibling/current)" = "$2"
+            test "$(stat -c "%u:%g:%a:%h" compat-primary/.site-release-lock)" = "10001:10001:600:1"
+            test ! -e compat-primary/.managed-release-intent
+            test ! -e compat-sibling/.site-release-lock
+            stat -c "%i" compat-primary/.site-release-lock
+          ' "$b" "$sibling")
+          [[ "$lock" =~ ^[0-9]+$ ]]
+          verify_reader "$new" b
+          verify_reader "$old" b
+
+          # No managed intent and no concurrent writer: the old binary can
+          # publish fresh A again while preserving B, A and the sibling.
+          restored=$(publish "$old" a compat-primary qa-owner-a qa-primary)
+          test "$restored" != "$a" && test "$restored" != "$b"
+          verify_reader "$old" a
+          verify_reader "$new" a
+          volume_shell "$new" '
+            cd /var/lib/bapx-sites
+            test "$(id -u):$(id -g)" = 10001:10001
+            test "$(stat -c "%u:%g:%a" .)" = 10001:10001:700
+            test "$(cat compat-primary/owner)" = "qa-owner-a/compat-business/qa-primary"
+            test "$(cat compat-sibling/owner)" = "qa-owner-b/compat-business/qa-sibling"
+            test "$(cat compat-primary/current)" = "$3"
+            test "$(cat compat-sibling/current)" = "$4"
+            test "$(stat -c "%i" compat-primary/.site-release-lock)" = "$5"
+            test "$(stat -c "%u:%g:%a:%h" compat-primary/.site-release-lock)" = "10001:10001:600:1"
+            test ! -e compat-primary/.managed-release-intent
+            test ! -e compat-sibling/.site-release-lock
+            test "$(find compat-primary/revisions -mindepth 1 -maxdepth 1 -type d | wc -l)" = 3
+            test "$(find compat-sibling/revisions -mindepth 1 -maxdepth 1 -type d | wc -l)" = 1
+            test "$(cat "compat-primary/revisions/$1/index.html")" = "synthetic approved A"
+            test "$(cat "compat-primary/revisions/$2/index.html")" = "synthetic approved B"
+            test "$(cat "compat-primary/revisions/$3/index.html")" = "synthetic approved A"
+            test "$(cat "compat-primary/revisions/$1/assets/app.js")" = "asset A"
+            test "$(cat "compat-primary/revisions/$2/assets/app.js")" = "asset B"
+            test "$(cat "compat-primary/revisions/$3/assets/app.js")" = "asset A"
+            test "$(cat "compat-sibling/revisions/$4/index.html")" = "synthetic unchanged sibling"
+            test "$(cat "compat-sibling/revisions/$4/assets/app.js")" = "asset sibling"
+            for rev in "$1" "$2" "$3"; do
+              test "$(cat "compat-primary/revisions/$rev/.bapx-owner")" = "qa-owner-a/compat-business/qa-primary"
+            done
+            test "$(cat "compat-sibling/revisions/$4/.bapx-owner")" = "qa-owner-b/compat-business/qa-sibling"
+          ' "$a" "$b" "$restored" "$sibling" "$lock"
+          printf 'PASS legacy previous/candidate/previous A/B/A, owner10001 private volume, old/current readers, immutable revisions and sibling preserved, persistent lock unchanged; no managed intent, native call or production access\n'
