@@ -67,6 +67,43 @@ Create the GitHub Actions environment `public-web-production` and restrict its d
 
 Preflight pinned SSH as the deployment account with the incomplete command `deploy-web`. The wrapper must print `Expected a Public web release SHA, run ID, and attempt.` and exit with status 2. A valid command starts a transient root-owned systemd service for a valid release. This keeps the deployment running to verification or rollback even if its SSH connection drops. The action driver uses the same release lock as the legacy timer during an existing host's migration.
 
+The driver rereads incomplete GitHub eligibility records before preparing a
+release and again before activation. Each check permits up to five reads
+spaced 15 seconds apart while preparation time remains. A not-yet-visible job
+or immediately preceding attempt can therefore add up to 60 seconds of
+deliberate waiting per check. The driver measures elapsed time on the Linux
+monotonic uptime clock. The preparation deadline is four minutes from driver
+start, including the deployment lock, both metadata checks, artifact download
+and digest-pinned image pull. External commands and waits are capped by the
+remaining phase time with a two-second termination grace. If preparation time
+runs out, stop before installing a Compose override or starting a new
+release; rerun the deploy job rather than borrowing from the rollback reserve.
+An already-pending rollback is recovered first; if that uses the preparation
+allocation, do not start another deployment in the same invocation.
+
+Activation can proceed only after successful preparation and ends no later
+than six minutes 50 seconds from driver start. Recovery has until nine minutes
+20 seconds from driver start, reserving at least 150 seconds even if activation
+exhausts its allocation. A failed or timed-out activation restores and verifies
+the prior release in that separate window. If recovery cannot be verified,
+preserve the pending receipt for another deploy attempt. The remaining 40
+seconds allow cleanup and margin before the existing 10-minute systemd
+deadline; the Actions job's 15-minute deadline still applies. GNU `timeout`
+is required on the existing Linux VPS. The budget is a fail-closed time limit,
+not a guarantee that a slow registry, network or failed service will recover.
+
+Each read revalidates the main push, repository, SHA, current run attempt
+and latest required job records. A failed required job on the current attempt, conflicting identity, newer
+attempt, or API/read error stops the release. A previous failed job can
+only become eligible when its successful replacement is visible. The systemd journal records
+the reason and the required job names if their success is still missing.
+
+A driver change must also be installed in the root-owned libexec path from
+the reviewed revision using the setup commands above. Compare the installed
+driver to that revision with `cmp deploy/deploy-web.sh /usr/local/libexec/bapx-agency-web-deploy-action`.
+Shipping the web image alone does not update the host driver. Confirm the
+next normal main release through its Actions run and the host journal.
+
 On an existing installation, leave the legacy timer active until the first direct deploy job succeeds and the [release verification](#record-a-verified-release) passes, including public HTTPS revision checks and browser acceptance. Confirm the direct deployment in GitHub and the transient unit's journal. Then retire the legacy timer and units.
 
 ```sh

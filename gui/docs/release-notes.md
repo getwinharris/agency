@@ -313,6 +313,8 @@ Launched the Agency [landing page](https://bapx.in/) and [Docs](https://docs.bap
 
 ## Pending
 
+- **Web deployment verification.** A retry for incomplete GitHub run and job status, with a shared preparation deadline that reserves activation and rollback time, is pending trusted driver installation and automatic deployment verification. [Delivery issue #60](https://github.com/getwinharris/agency/issues/60)
+
 - **Read-only site connector.** Operator provisioning and client access for one project’s selected publication are pending public release verification. [Client guide](configuration.md#read-a-published-sites-revision-over-mcp) · [Issue #56](https://github.com/getwinharris/agency/issues/56)
 
 - **Billing settings.** Operators will be able to check Stripe Test account access and the Smart, Pro and Max monthly prices. Live checkout, webhook delivery and paid access remain unverified. Razorpay is planned as a separate customer-site plugin.
