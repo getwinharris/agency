@@ -17,7 +17,7 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
       OLD_SHA: '2ea64882e0579c388c248396c3e33ee9f5310cbc'
-      NEW_SHA: '65e2005343dd505be2ff9a5208630fde719078d3'
+      NEW_SHA: 'fdd421611ce6a79db452c28edb2741bda80467cc'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
