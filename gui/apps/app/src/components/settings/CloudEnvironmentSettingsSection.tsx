@@ -123,7 +123,7 @@ function CloudroomAccountEnvironment({ accountId, revision }: { accountId: strin
           <GithubCard accountId={accountId} synced={data.repoSync.filter((row) => row.on).length} />
           <GitlabCard accountId={accountId} />
           <SkillsCard accountId={accountId} />
-          <McpCard accountId={accountId} inCloud={data.mcp} onSaved={saved} />
+          <McpCard revision={revision} accountId={accountId} inCloud={data.mcp} onSaved={saved} />
           <VariablesCard environment={data} revision={revision} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} onImported={saved} />
           <ReposCard accountId={accountId} revision={revision} repos={data.repos} busy={update.isPending} onChange={(change) => update.mutateAsync(change)} />
           <SetupScriptCard setup={data.setup} keys={data.variables.map((variable) => variable.name)} onSave={(setup) => update.mutateAsync({ action: "setup", setup })} />
@@ -622,12 +622,12 @@ function SkillsCard({ accountId }: { accountId: string }) {
 }
 
 /** MCP servers from this Mac's Claude Code and Codex. The Cloud environment says which ones are in the cloud. */
-function McpCard({ accountId, inCloud, onSaved }: { accountId: string; inCloud: string[]; onSaved: (data: CloudEnvironment) => void }) {
+function McpCard({ accountId, revision, inCloud, onSaved }: { accountId: string; revision: string; inCloud: string[]; onSaved: (data: CloudEnvironment) => void }) {
   const here = useThisComputer();
   const key = [...MAC_MCP_KEY, accountId];
   const mac = useQuery({ queryKey: key, queryFn: ({ signal }) => sdk.cloudroom.macMcpServers(signal), refetchInterval: 15_000, retry: false });
   const signIn = useMcpSignIn(key);
-  const change = useMutation({ mutationFn: (change: { names: string[]; cloud: boolean }) => sdk.cloudroom.setCloudMcp(change), onSuccess: onSaved });
+  const change = useMutation({ mutationFn: (change: { names: string[]; cloud: boolean }) => sdk.cloudroom.setCloudMcp(change, revision), onSuccess: onSaved });
   const found = mac.data?.servers ?? [];
   // A server removed from this Mac, or now Mac only, stays a button while it is in the cloud, so it can be removed there too.
   const servers = [...found, ...inCloud.filter((name) => !found.some((server) => server.name === name)).map((name) => ({ name, macOnly: false }))]

@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { cloudroom } from "../../src/services/cloudroom/commands.js";
-import { SandboxDirectory, type SandboxAccount } from "../../src/services/cloudroom/sandboxes.js";
+import { CloudroomError } from "../../src/services/cloudroom/client.js";
+import { SandboxDirectory, type McpServer, type SandboxAccount } from "../../src/services/cloudroom/sandboxes.js";
 import { binding, command, saveStatus } from "../../src/services/cloudroom/store.js";
 import { setCopyLogins } from "../../src/services/cloudroom/sync.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
@@ -1431,7 +1432,8 @@ it("keeps environment calls bound to the verified account session", async () => 
     website: "http://127.0.0.1:1", userId: "test-owner-a", token: "fixture-token-a",
   };
   let current: SandboxAccount | null = first;
-  const sandboxes = new SandboxDirectory(async () => current);
+  const readDefinitions = vi.fn(async () => []);
+  const sandboxes = new SandboxDirectory(async () => current, undefined, undefined, readDefinitions);
   const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({ variables: [], setup: "", repos: [], mcp: [] }),
   );
@@ -1440,7 +1442,11 @@ it("keeps environment calls bound to the verified account session", async () => 
     expect(revision).toMatch(/^[a-f0-9]{64}$/);
     await expect(sandboxes.environment({ action: "get" }, revision!)).resolves.toMatchObject({ variables: [] });
     await expect(sandboxes.environment({ action: "setup", setup: "# benign fixture" }, revision!)).resolves.toBeDefined();
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).resolves.toBeDefined();
+    expect(vendor).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(String(vendor.mock.calls[2]?.[1]?.body))).toEqual({
+      action: "mcp", servers: {}, remove: ["fixture"],
+    });
 
     current = { ...first, token: "renewed-fixture-token" };
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
@@ -1453,8 +1459,11 @@ it("keeps environment calls bound to the verified account session", async () => 
     sandboxes.reset();
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
     current = null;
+    await expect(sandboxes.setMacMcp(["fixture"], true, revision!)).rejects.toMatchObject({ status: 409 });
     await expect(sandboxes.environment({ action: "get" }, revision!)).rejects.toMatchObject({ status: 409 });
-    expect(vendor).toHaveBeenCalledTimes(2);
+    await expect(sandboxes.setMacMcp(["fixture"], false, revision!)).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(3);
+    expect(readDefinitions).not.toHaveBeenCalled();
   } finally { vendor.mockRestore(); }
 });
 
@@ -1480,6 +1489,165 @@ it("does not accept a deferred environment response after the verified session e
     expect(current).not.toBe(revision);
     await expect(sandboxes.environment({ action: "get" }, current!)).resolves.toMatchObject({ setup: "# current" });
   } finally { vendor.mockRestore(); }
+});
+
+it("rejects an MCP refresh when the account changes while loading enabled servers", async () => {
+  const account = { website: "http://127.0.0.1:1", userId: "first", token: "fixture" };
+  let current = account;
+  const readDefinitions = vi.fn(async () => []);
+  const directory = new SandboxDirectory(async () => current, undefined, undefined, readDefinitions);
+  const vendor = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    current = { ...account, userId: "second" };
+    return Response.json({ variables: [], setup: "", repos: [], mcp: ["fixture"] });
+  });
+  try {
+    await expect(directory.refreshMacMcp()).rejects.toMatchObject({ status: 409 });
+    expect(vendor).toHaveBeenCalledTimes(1);
+    vendor.mockResolvedValue(Response.json({ variables: [], setup: "", repos: [], mcp: [] }));
+    await directory.refreshMacMcp();
+    expect(vendor).toHaveBeenCalledTimes(2);
+    expect(readDefinitions).not.toHaveBeenCalled();
+  } finally { vendor.mockRestore(); }
+});
+
+it("serializes MCP refresh writes and Settings writes without restoring disabled servers", async () => {
+  const definition = (version: string): McpServer => ({ type: "stdio", command: "fixture-program", args: [version], env: {} });
+  let definitions = [{ name: "fixture", server: definition("first") }, { name: "other", server: definition("first") }];
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }),
+    undefined, undefined, async () => definitions);
+  const revision = (await directory.environmentRevision())!;
+  const enabled = new Map<string, McpServer>([["fixture", definition("old")], ["other", definition("old")]]);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let firstWrite = true;
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async (request, requestedRevision) => {
+    expect(requestedRevision).toBe(revision);
+    if (request.action === "mcp") {
+      if (firstWrite) { firstWrite = false; await waiting; }
+      for (const [name, server] of Object.entries(request.servers)) enabled.set(name, server);
+      for (const name of request.remove) enabled.delete(name);
+    }
+    return { variables: [], setup: "", repos: [], mcp: [...enabled.keys()], repoSync: [] };
+  });
+  const first = directory.refreshMacMcp();
+  await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(2));
+  const later = Date.now() + 61_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+  try {
+    definitions = [{ name: "fixture", server: definition("second") }, { name: "other", server: definition("second") }];
+    const disable = directory.setMacMcp(["fixture"], false, revision);
+    const second = directory.refreshMacMcp();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // The refresh has issued a real, non-empty write that has not completed.
+    // If any write skips the lane, this assertion or the final selection fails.
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: { fixture: definition("first"), other: definition("first") }, remove: [] }, revision],
+    ]);
+    release();
+    await Promise.all([first, disable, second]);
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: { fixture: definition("first"), other: definition("first") }, remove: [] }, revision],
+      [{ action: "mcp", servers: {}, remove: ["fixture"] }, revision],
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: { other: definition("second") }, remove: [] }, revision],
+    ]);
+    expect([...enabled.entries()]).toEqual([["other", definition("second")]]);
+    clock.mockReturnValue(later + 61_000);
+    await directory.refreshMacMcp();
+    expect(environment.mock.calls.slice(5)).toEqual([[{ action: "get" }, revision]]);
+  } finally { release(); await first.catch(() => {}); clock.mockRestore(); }
+});
+
+it("rejects a Settings write queued behind a slow MCP refresh and never applies it later", async () => {
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }));
+  const revision = (await directory.environmentRevision())!;
+  const state = { variables: [], setup: "", repos: [], mcp: [], repoSync: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async () => { await waiting; return state; });
+  const first = directory.refreshMacMcp();
+  await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(1));
+  vi.useFakeTimers();
+  try {
+    const disable = directory.setMacMcp(["fixture"], false, revision);
+    const rejected = expect(disable).rejects.toMatchObject({ status: 503, code: "cloud_mcp_busy" });
+    await vi.advanceTimersByTimeAsync(8_000);
+    await rejected;
+    expect(environment.mock.calls).toEqual([[{ action: "get" }, revision]]);
+    release();
+    await first;
+    await directory.setMacMcp(["retry-fixture"], false, revision);
+    // The expired change must not run when the lane becomes available again.
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: {}, remove: ["retry-fixture"] }, revision],
+    ]);
+  } finally { release(); await first.catch(() => {}); vi.useRealTimers(); }
+});
+
+it("does not time out a Settings write after it acquires the MCP lane", async () => {
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }));
+  const revision = (await directory.environmentRevision())!;
+  const state = { variables: [], setup: "", repos: [], mcp: [], repoSync: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async () => { await waiting; return state; });
+  vi.useFakeTimers();
+  try {
+    const write = directory.setMacMcp(["fixture"], false, revision);
+    let settled = false;
+    void write.then(() => { settled = true; }, () => { settled = true; });
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(environment.mock.calls).toEqual([[{ action: "mcp", servers: {}, remove: ["fixture"] }, revision]]);
+    expect(settled).toBe(false);
+    release();
+    await expect(write).resolves.toBe(state);
+  } finally { release(); vi.useRealTimers(); }
+});
+
+it("rejects an MCP refresh failure but releases the write lane for Settings", async () => {
+  const directory = new SandboxDirectory(async () => ({ website: "http://127.0.0.1:1", userId: "fixture", token: "fixture" }));
+  const revision = (await directory.environmentRevision())!;
+  const state = { variables: [], setup: "", repos: [], mcp: [], repoSync: [] };
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const environment = vi.spyOn(directory, "environment").mockImplementation(async (request) => {
+    if (request.action === "get") { await waiting; throw new Error("fixture read failed"); }
+    return state;
+  });
+  const first = directory.refreshMacMcp();
+  const rejected = expect(first).rejects.toThrow("fixture read failed");
+  try {
+    await vi.waitFor(() => expect(environment).toHaveBeenCalledTimes(1));
+    const disable = directory.setMacMcp(["fixture"], false, revision);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(environment).toHaveBeenCalledTimes(1);
+    release();
+    await rejected;
+    await expect(disable).resolves.toBe(state);
+    expect(environment.mock.calls).toEqual([
+      [{ action: "get" }, revision],
+      [{ action: "mcp", servers: {}, remove: ["fixture"] }, revision],
+    ]);
+  } finally { release(); await first.catch(() => {}); }
+});
+
+it("returns the retryable MCP queue error through the local Settings route", async () => {
+  const harness = await createTestAppHarness();
+  const directory = cloudroom(harness.deps).sandboxes;
+  const set = vi.spyOn(directory, "setMacMcp").mockRejectedValue(new CloudroomError("MCP settings are busy. Try again.", 503, "cloud_mcp_busy"));
+  try {
+    const revision = "a".repeat(64);
+    const response = await harness.app.request("/api/v1/cloudroom/account/mcp", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-bapx-environment-revision": revision },
+      body: JSON.stringify({ names: ["fixture"], cloud: false }),
+    });
+    expect(set).toHaveBeenCalledWith(["fixture"], false, revision);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "cloud_mcp_busy", message: "MCP settings are busy. Try again." });
+  } finally { set.mockRestore(); await harness.cleanup(); }
 });
 
 it("requires an account revision on the local environment settings API", async () => {

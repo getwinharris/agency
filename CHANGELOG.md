@@ -31,6 +31,8 @@ See the [bapX release notes](gui/docs/release-notes.md) for the dated, verified 
 
 - Add an operator-issued, revocable site connection for reading one project’s selected publication with an MCP client.
 
+- Bind Cloudroom MCP enable and disable requests to the account session shown in Settings, and return a retryable error if a refresh blocks the write lane for eight seconds. An expired Settings request is not sent later.
+
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 
 - Add a controlled-inbox staging mode for the bapX VPS SMTP relay. Public email-code signup remains disabled.

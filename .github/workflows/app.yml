@@ -81,7 +81,7 @@ jobs:
         run: |
           pnpm --filter @cloudroom/app exec vitest run --maxWorkers=2 CloudEnvironmentSettingsSection.test.tsx
           pnpm --filter @cloudroom/sdk exec vitest run --maxWorkers=2 cloudroom.test.ts
-          pnpm --filter @cloudroom/server exec vitest run --maxWorkers=2 cloudroom-sandboxes.test.ts -t 'keeps environment calls bound|does not accept a deferred environment|requires an account revision|imports a fixture variable'
+          pnpm --filter @cloudroom/server exec vitest run --maxWorkers=2 cloudroom-sandboxes.test.ts -t 'keeps environment calls bound|does not accept a deferred environment|requires an account revision|imports a fixture variable|rejects an MCP refresh|serializes MCP refresh writes|rejects a Settings write queued|does not time out a Settings write|returns the retryable MCP queue error'
       - name: App starter tests
         working-directory: starters/app-admin
         run: |

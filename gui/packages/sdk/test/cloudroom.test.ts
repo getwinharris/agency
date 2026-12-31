@@ -46,12 +46,14 @@ it("carries the displayed environment revision and falls back only to a verified
   const shown = "a".repeat(64);
   await sdk.cloudroom.updateEnvironment({ action: "setup", setup: "# benign" }, shown);
   await sdk.cloudroom.importMacVariables(["FIXTURE"], shown);
+  await sdk.cloudroom.setCloudMcp({ names: ["fixture"], cloud: false }, shown);
   await sdk.cloudroom.environment();
   current = null;
   await expect(sdk.cloudroom.environment()).rejects.toThrow("Refresh the Cloudroom account");
   expect(calls).toEqual([
     ["/api/v1/cloudroom/account/environment", shown],
     ["/api/v1/cloudroom/account/environment/mac", shown],
+    ["/api/v1/cloudroom/account/mcp", shown],
     ["/api/v1/cloudroom/account", null],
     ["/api/v1/cloudroom/account/environment", "b".repeat(64)],
     ["/api/v1/cloudroom/account", null],
