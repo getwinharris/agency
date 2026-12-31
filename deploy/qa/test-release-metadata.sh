@@ -5,6 +5,48 @@ source "$(dirname "$0")/../deploy-web.sh"
 
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
+# Exercise the real monotonic clock and timeout executable before the
+# eligibility fixtures replace them with deterministic synthetic readings.
+(
+    init_release_budget
+    phase_deadline=$(($(release_clock_seconds) + 5))
+    status=0
+    run_budgeted bash -c 'exec sleep 10' > "$scratch/slow-stdout" 2> "$scratch/slow-stderr" || status=$?
+    [[ $status == 124 ]]
+    grep -Fq 'preparation time budget exhausted while running bash' "$scratch/slow-stderr"
+    [[ $(release_clock_seconds) -le $((phase_deadline + 2)) ]]
+)
+printf 'PASS real_blocking_command_timeout\n'
+(
+    init_release_budget
+    phase_deadline=$(($(release_clock_seconds) + 6))
+    status=0
+    run_budgeted bash -c 'trap "" TERM; exec sleep 10' > "$scratch/kill-stdout" 2> "$scratch/kill-stderr" || status=$?
+    [[ $status == 137 ]]
+    grep -Fq 'preparation time budget exhausted while running bash' "$scratch/kill-stderr"
+    [[ $(release_clock_seconds) -le $((phase_deadline + 2)) ]]
+)
+printf 'PASS real_kill_after_grace\n'
+# A flock on an inherited descriptor must remain held by the driver even
+# after the bounded child has exited; otherwise concurrent rollouts could run.
+(
+    init_release_budget
+    lock="$scratch/inherited-lock"
+    exec 9>"$lock"
+    run_budgeted flock -w 1 9
+    if flock -n "$lock" true; then
+        echo 'Bounded flock did not retain the deployment lock.' >&2
+        exit 1
+    fi
+    exec 9>&-
+    flock -n "$lock" true
+)
+printf 'PASS inherited_lock_remains_held\n'
+
+release_clock_seconds() {
+    printf '%s\n' "$fixture_seconds"
+}
+
 repo=getwinharris/agency
 run_id=710
 attempt=2
@@ -27,6 +69,8 @@ fixture() {
     cp "$scratch/jobs" "$dir/jobs"
     echo 0 > "$dir/reads"
     : > "$dir/sleeps"
+    fixture_seconds=0
+    init_release_budget
 }
 
 # gh runs inside a command substitution. Keep counters in the fixture so each
@@ -49,9 +93,19 @@ gh() {
     cat "$dir/$response"
 }
 
+# The eligibility fixtures supply synthetic API responses and advance the
+# clock instead of sleeping. The two preceding tests use the actual timeout
+# executable against deliberately slow local children.
+timeout() {
+    [[ "$1" == --kill-after=2s && "$2" =~ ^[1-9][0-9]*s$ ]] || return 1
+    shift 2
+    "$@"
+}
+
 sleep() {
     [[ $1 == 15 ]] || return 1
     echo "$1" >> "$dir/sleeps"
+    fixture_seconds=$((fixture_seconds + $1))
 }
 
 expect() {
@@ -157,3 +211,66 @@ expect denied 1 'Cannot read or parse GitHub release metadata'
 fixture invalid_jobs
 echo 'not JSON' > "$dir/jobs"
 expect denied 1 'Cannot read or parse GitHub release metadata'
+
+# A prior slow lock/download/pull has left only 20 seconds of preparation
+# time. One 15-second pending wait fits, but the second must not consume
+# the activation/rollback reserve.
+fixture metadata_stops_at_preparation_deadline
+phase_deadline=20
+jq '.jobs=[]' "$scratch/jobs" > "$dir/jobs"
+if verify_build > "$dir/stdout" 2> "$dir/stderr"; then
+    echo 'Unexpected acceptance after preparation deadline.' >&2
+    exit 1
+fi
+[[ $(<"$dir/reads") == 2 && $(wc -l < "$dir/sleeps") == 1 ]] ||
+    { echo 'Metadata retry consumed the reserved deployment time.' >&2; exit 1; }
+grep -Fq 'preparation time budget' "$dir/stderr"
+printf 'PASS metadata_stops_at_preparation_deadline\n'
+
+# The first eligibility gate consumes a full four waits after the simulated
+# lock. A slow image preparation leaves insufficient time for another wait:
+# the second gate must not reset the shared clock or activate.
+fixture shared_clock_across_two_verification_gates
+fixture_seconds=120
+for n in 1 2 3 4; do
+    jq '.jobs=[]' "$scratch/jobs" > "$dir/jobs-$n"
+done
+expect verified 5 'required job success not visible'
+fixture_seconds=$((fixture_seconds + 45))
+echo 0 > "$dir/reads"
+: > "$dir/sleeps"
+if verify_build > "$dir/stdout" 2> "$dir/stderr"; then
+    echo 'Second metadata gate reset the preparation clock.' >&2
+    exit 1
+fi
+[[ $(<"$dir/reads") == 1 && ! -s "$dir/sleeps" ]]
+grep -Fq 'preparation time budget' "$dir/stderr"
+fixture_seconds=$preparation_deadline
+if begin_activation 2> "$dir/activation-stderr"; then
+    echo 'Activation started after preparation time was exhausted.' >&2
+    exit 1
+fi
+[[ $phase_name == preparation ]]
+printf 'PASS shared_clock_across_two_verification_gates\n'
+
+# If health checks consume the activation budget, recovery can still start
+# immediately with its own absolute deadline. It cannot restart the 10-minute
+# systemd clock, and exhausted recovery leaves the pending receipt intact.
+fixture phase_reserve
+fixture_seconds=$((preparation_deadline - 3))
+begin_activation
+[[ $phase_name == activation && $phase_deadline == 410 ]]
+fixture_seconds=$activation_deadline
+if run_budgeted true 2> "$dir/phase-stderr"; then
+    echo 'Activation continued into the rollback reserve.' >&2
+    exit 1
+fi
+set_release_phase rollback
+[[ $phase_deadline == 560 && $((phase_deadline - fixture_seconds)) == 150 ]]
+run_budgeted true
+fixture_seconds=$rollback_deadline
+if run_budgeted true 2> "$dir/phase-stderr"; then
+    echo 'Rollback exceeded its own deadline.' >&2
+    exit 1
+fi
+printf 'PASS phase_reserve\n'

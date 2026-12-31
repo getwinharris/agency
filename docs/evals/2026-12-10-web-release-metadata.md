@@ -41,13 +41,27 @@ read. Timings ranged from 526 to 2,265 ms with a median of 1,558 ms.
 
 ## Reproduction
 
-Run `bash deploy/qa/test-release-metadata.sh`. Its 26 deterministic cases
-check observation order, pagination, failed-job reruns, terminal denials,
-identity mismatches, invalid responses and bounded exhaustion. The fixture
-records every read and intended wait without sleeping or contacting a VPS.
+Run `bash deploy/qa/test-release-metadata.sh`. The original 26 deterministic
+metadata cases check observation order, pagination, failed-job reruns,
+terminal denials, identity mismatches, invalid responses and bounded
+exhaustion. Three additional time-budget cases are deterministic: a pending
+retry cannot consume the preparation reserve; both gates share the clock
+after a simulated lock and slow pull; and exhausted activation does not
+consume the recovery budget. Two real local subprocess cases verify that a
+slow command times out and a TERM-ignoring command is killed within the
+termination grace. A local inherited-descriptor test also verifies that the
+deployment lock remains held by the driver after the bounded flock child
+exits. The fixtures do not contact the VPS or mutate its services.
 The two normal verification calls still precede release preparation and
 activation. Preserve the independent ancestry, manifest, digest, Compose
-checksum and rollback checks.
+checksum and rollback checks. The internal absolute deadlines are 240 seconds
+for preparation, 410 seconds for activation and 560 seconds for rollback,
+leaving 40 seconds of service margin under the unchanged 10-minute wrapper.
+A budget refusal before activation leaves the current release unchanged.
+A failed or timed-out activation enters the independent recovery window;
+if recovery cannot be completed and verified, the driver retains its durable
+pending receipt. A real slow release and rollback must be verified in the
+approved environment after installing the reviewed driver.
 
 The historical sweep sampled settled snapshots. A real main push with the
 reviewed driver installed is needed for live release acceptance. A successful

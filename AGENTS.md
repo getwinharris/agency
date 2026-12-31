@@ -64,6 +64,10 @@ blocker and the safe fallback used.
   [desktop packaging guide](gui/apps/desktop/README.md#build-an-apple-silicon-release-candidate) pass.
 - For App CI, use the Node version in `gui/.nvmrc`, the pnpm version in
   `gui/package.json`, and the Bun version in the App workflow.
+  For changes to the [plugin SDK surface](gui/.github/workflows/check-plugin-sdk-version.mjs),
+  commit matching increases to the SDK compatibility and manifest versions.
+  Check from `gui/` with `node .github/workflows/check-plugin-sdk-version.mjs`
+  with the target branch history available. The npm publication pin is separate.
 - Ship portable agent workflows as Agent Skills and callable tool interfaces
   through MCP. Verify native discovery in the clients listed in
   `gui/docs/configuration.md`. Desktop UI extensions use the Agency plugin runtime.
@@ -104,7 +108,10 @@ blocker and the safe fallback used.
   existing `admin.bapx.in` operator access during the migration. A separate
   routing change requires live acceptance of the in-window replacement.
 - Public web runs separately from the native coding Core. Verify that the
-  public router exposes no agent execution endpoints.
+  public router exposes no agent execution endpoints. The apex read-only site
+  connector accepts a dedicated per-client, per-project grant. Keep its
+  anonymous denial in web release checks and exercise reads and revocation
+  with an authorized disposable project when the connector changes.
 
 ## Agent change and delivery workflow
 
@@ -227,8 +234,10 @@ superseded releases.
   required checks complete and the exact revision's verified image and release
   manifest are published. Include changes to shared code, build inputs, and
   deployment configuration. The trusted driver may briefly reread incomplete
-  GitHub metadata. It must still confirm the matching push, run, current
-  attempt and latest successful required jobs before activation. Install
+  GitHub metadata. Its shared preparation deadline reserves activation and
+  rollback time before the systemd deadline, including the lock, download and
+  image pull. It must still confirm the matching push, run, current attempt
+  and latest successful required jobs before activation. Install
   reviewed driver changes on the VPS through the deployment guide.
   Keep production deployment event-driven and verify
   the exact served revision and rollback image on each release. A timeout
