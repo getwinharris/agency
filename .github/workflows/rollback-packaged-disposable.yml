@@ -1,0 +1,68 @@
+name: Disposable packaged DB rollback
+
+on:
+  push:
+    branches: ['qa/147-packaged-db-rollback']
+    paths:
+      - '.github/workflows/rollback-packaged-disposable.yml'
+      - 'gui/tests/qa/scripts/packaged-db-rollback.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      OLD_SHA: '23ff970a62a7ca9d782a3ad7040720602214f015'
+      NEW_SHA: 'a5f6c482f9a96de6928d494d9c25d5b52fdd8028'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: gui/.nvmrc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          package_json_file: gui/package.json
+      - name: Build exact previous and candidate packages using existing frozen dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/bapx-rollback-old" "$OLD_SHA"
+          git worktree add --detach "$RUNNER_TEMP/bapx-rollback-new" "$NEW_SHA"
+          for version in old new; do
+            (
+              cd "$RUNNER_TEMP/bapx-rollback-$version"
+              expected="$OLD_SHA"
+              [[ "$version" == old ]] || expected="$NEW_SHA"
+              [[ "$(git rev-parse HEAD)" == "$expected" ]]
+              cd gui
+              pnpm install --frozen-lockfile
+              pnpm exec turbo run build --filter=bb-app --concurrency=2
+              test -f packages/bb-app/dist/bb-app.js
+              test -f packages/bb-app/server/dist/index.js
+              sha256sum packages/bb-app/server/dist/index.js
+            )
+          done
+      - name: Rehearse actual packaged server A/B/A with no external network
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only the namespace's loopback is enabled; no route to providers,
+          # customer hosts, or public services. Drop privileges before Node.
+          sudo unshare --net -- bash -euc '
+            ip link set dev lo up
+            test -z "$(ip route show default)"
+            exec runuser -u "$1" -- env -i PATH="$2" "$3" "$4" "$5" "$6"
+          ' _ "$(id -un)" "$PATH" "$(command -v node)" \
+            "$GITHUB_WORKSPACE/gui/tests/qa/scripts/packaged-db-rollback.mjs" \
+            "$RUNNER_TEMP/bapx-rollback-old/gui/packages/bb-app" \
+            "$RUNNER_TEMP/bapx-rollback-new/gui/packages/bb-app"
