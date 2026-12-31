@@ -16,8 +16,8 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '2'
-      OLD_SHA: '23ff970a62a7ca9d782a3ad7040720602214f015'
-      NEW_SHA: 'a5f6c482f9a96de6928d494d9c25d5b52fdd8028'
+      OLD_SHA: '2ea64882e0579c388c248396c3e33ee9f5310cbc'
+      NEW_SHA: '65e2005343dd505be2ff9a5208630fde719078d3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +52,14 @@ jobs:
               sha256sum packages/bb-app/server/dist/index.js
             )
           done
+      - name: Focused compatibility and product-label regression checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/bapx-rollback-new/gui"
+          pnpm --filter @cloudroom/app exec vitest run --maxWorkers=2 CloudQueue.test.tsx ChildLoginFix.test.tsx PluginsOverview.test.tsx SkillsView.test.tsx
+          pnpm --filter bb-plugin-provider-claude-code exec vitest run --maxWorkers=2 provider-maintenance.credentials.test.ts
+          pnpm --filter @cloudroom/server exec vitest run --maxWorkers=2 marketplace-publishers.test.ts bb-official-generator.test.ts plugin-catalog-service.test.ts plugin-catalog-routes.test.ts
       - name: Rehearse actual packaged server A/B/A with no external network
         shell: bash
         run: |
