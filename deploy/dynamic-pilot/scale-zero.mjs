@@ -368,7 +368,7 @@ try {
   console.error("Peer retry-to-response after actual reap (ms): " + Math.round(performance.now() - retryAt));
   await checkInactive("a");
   await checkPrivate("foreign");
-  await checkPrivate("seed");
+  await checkPrivate("seed-peer");
   await observeResources("b");
   await waitIdle(2);
   await actualRequest("A");

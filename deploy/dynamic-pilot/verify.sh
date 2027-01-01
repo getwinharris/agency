@@ -300,10 +300,12 @@ run_scale_zero() {
                 if [[ -n "$app" ]]; then stats_names+=("$app"); fi
                 timeout 8 docker stats --no-stream --format '{{.Name}} {{.MemUsage}} CPU={{.CPUPerc}}' "${stats_names[@]}" >&2 || echo "Docker resource observation unavailable" >&2
                 ;;
-            PROBE,seed|PROBE,wake|PROBE,upgrade|PROBE,restart|PROBE,rollback|PROBE,foreign)
+            PROBE,seed|PROBE,seed-peer|PROBE,wake|PROBE,upgrade|PROBE,restart|PROBE,rollback|PROBE,foreign)
                 [[ -n "$app" && -n "$revision" ]]
                 case "$arg" in
-                    seed|wake) if [[ "$site_key" == a ]]; then [[ "$revision" == "$baseline_sha" ]]; else [[ "$revision" == "$source_sha" ]]; fi ;;
+                    seed) [[ "$site_key" == a && "$revision" == "$baseline_sha" ]] ;;
+                    seed-peer) [[ "$site_key" == b && "$revision" == "$source_sha" ]] ;;
+                    wake) if [[ "$site_key" == a ]]; then [[ "$revision" == "$baseline_sha" ]]; else [[ "$revision" == "$source_sha" ]]; fi ;;
                     rollback) [[ "$site_key" == a && "$revision" == "$baseline_sha" ]] ;;
                     foreign) ;;
                     upgrade|restart) [[ "$revision" == "$source_sha" ]] ;;
