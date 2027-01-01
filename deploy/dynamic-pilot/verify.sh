@@ -12,6 +12,12 @@ git_branch=
 source_repo=$repo
 git_url=https://github.com/getwinharris/agency.git
 host=dynamic-check.example.test
+scale_zero=0
+if [[ "${1:-}" == --scale-zero ]]; then
+    shift
+    [[ $# == 1 && "$keep" == 0 ]] || { echo "Scale-zero fixture needs one exact SHA and no retained staging" >&2; exit 2; }
+    scale_zero=1
+fi
 if [[ "${1:-}" == --git ]]; then
     if [[ $# != 4 || "$keep" != 0 || ! "$3" =~ ^[0-9a-f]{40}$ || ! "$4" =~ ^[0-9a-f]{40}$ || "$3" == "$4" ]]; then
         echo 'Usage: verify.sh --git BRANCH EARLIER_SHA EXPECTED_BRANCH_SHA (without BAPX_PILOT_KEEP)' >&2
@@ -199,6 +205,11 @@ if [[ -n "$git_branch" ]]; then
     probe seed-password "$baseline_sha"
 else
     start "$baseline_image" baseline
+    # RED: the inherited eager launch violates the demand-driven contract.
+    if (( scale_zero == 1 )) && [[ "$(docker inspect --format '{{.State.Running}}' "$app")" == true ]]; then
+        echo "FAIL scale-zero baseline: actual worker running before any dynamic request" >&2
+        exit 1
+    fi
     probe seed "$baseline_sha"
 fi
 replace "$candidate_image" candidate
