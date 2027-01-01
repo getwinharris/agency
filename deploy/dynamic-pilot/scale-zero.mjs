@@ -277,6 +277,13 @@ try {
   });
   await verifyStatus("STOPPED", 0, 0);
   await noSpawn(0);
+  assert.equal((await call("/healthz")).code, 204);
+  try {
+    await verifyStatus("STOPPED", 0, 0);
+  } catch (error) {
+    console.error("FAIL multi-site baseline: edge readiness woke an actual application worker before any dynamic customer request");
+    throw error;
+  }
   console.error("PASS static and four denied/foreign selectors before first request kept actual worker count zero");
   await Promise.all(Array.from({ length: 10 }, () => actualRequest("A")));
   const first = await verifyStatus("RUNNING", 1, 0, baseline);
