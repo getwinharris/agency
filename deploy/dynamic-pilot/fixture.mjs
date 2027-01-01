@@ -20,7 +20,7 @@ Server.prototype.emit = function (event, ...args) {
       const response = args[1];
       setTimeout(() => {
         if (!response.destroyed) response.writeHead(204).end();
-      }, 2200);
+      }, 6000);
       return true;
     }
   }

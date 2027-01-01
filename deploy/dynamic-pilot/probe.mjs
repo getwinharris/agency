@@ -7,7 +7,7 @@ import { setTimeout } from "node:timers/promises";
 const origin = new URL(process.env.APP_ORIGIN);
 const ca = await readFile("/tls/cert.pem");
 const client = new Map();
-const email = "owner@example.test";
+const email = process.env.FIXTURE_OWNER_EMAIL || "owner@example.test";
 const enquiry = "Disposable HTTPS enquiry survives replacement.";
 const phase = process.argv[2];
 const expected = process.env.EXPECTED_REVISION;
@@ -140,7 +140,14 @@ const signedOut = await send("/admin");
 assert.equal(signedOut.code, 401);
 assert.equal(signedOut.headers["cache-control"], "no-store");
 
-if (phase === "preview") {
+if (phase === "foreign") {
+  const foreign = JSON.parse(await readFile("/foreign-proof/probe.json", "utf8"));
+  client.set("__Host-bapx-app-session", foreign.cookie);
+  const denied = await send(foreign.path);
+  assert.equal(denied.code, 401, "A different site accepted the other private session");
+  assert.ok(!denied.html.includes(enquiry));
+  console.log("Foreign site private session and exact enquiry path denied through strict TLS.");
+} else if (phase === "preview") {
   const home = await send("/");
   assert.equal(home.code, 200);
   assert.equal(home.headers["x-bapx-fixture-revision"], expected, "Unexpected preview homepage revision");
