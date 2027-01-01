@@ -167,7 +167,9 @@ if (phase === "preview") {
   const proof = JSON.parse(await readFile(proofPath, "utf8"));
   client.set("__Host-bapx-app-session", proof.cookie);
   await assertEnquiry(proof.path, enquiry);
-  if (phase === "upgrade") {
+  if (phase === "wake") {
+    console.log(`Woke the previous exact revision ${expected}; original enquiry and session retained.`);
+  } else if (phase === "upgrade") {
     await signInWithPassword();
     proof.newPath = await submit(upgradedEnquiry);
     proof.newCookie = client.get("__Host-bapx-app-session");

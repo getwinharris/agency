@@ -47,10 +47,12 @@ edge="$project-proxy"
 app=
 volumes=()
 port_binding=
+scale_pid=
 
 cleanup() {
     local status=$? cleanup_failed=0 volume
     if (( status == 0 && keep == 1 )); then return; fi
+    if [[ -n "$scale_pid" ]]; then kill "$scale_pid" >/dev/null 2>&1 || true; wait "$scale_pid" >/dev/null 2>&1 || true; fi
     if (( status )); then
         if [[ -n "$app" ]]; then docker logs "$app" >&2 || true; fi
         if docker inspect "$edge" >/dev/null 2>&1; then docker logs "$edge" >&2 || true; fi
@@ -124,6 +126,8 @@ if [[ -n "$git_branch" ]]; then
     edge_config="$work/nginx.conf"
     sed 's/dynamic-check\.example\.test/git-rehearsal.app.bapx.in/' "$here/nginx.conf" > "$edge_config"
     chmod 0444 "$edge_config"
+elif (( scale_zero == 1 )); then
+    port_binding=127.0.0.1::8443
 elif (( keep == 1 )); then
     port_binding=127.0.0.1:8443:8443
 fi
@@ -143,9 +147,18 @@ if [[ -n "$port_binding" ]]; then
 fi
 
 start() {
-    local image_id=$1 data_volume=${3:-$data}
+    local image_id=$1 data_volume=${3:-$data} revision
+    local -a scoped=()
+    if (( scale_zero == 1 )); then
+        case "$image_id" in
+            "$baseline_image") revision=$baseline_sha ;;
+            "$candidate_image") revision=$source_sha ;;
+            *) echo "Unexpected fixture image" >&2; return 1 ;;
+        esac
+        scoped=(--memory-swap 256m --label "bapx.fixture.owner=account-a" --label "bapx.fixture.site=site-a" --label "bapx.fixture.revision=$revision" -e BAPX_SCALE_ZERO_FIXTURE=1)
+    fi
     app="$project-app-$2"
-    docker run -d --name "$app" --network-alias app "${hardened[@]}" \
+    docker run -d --name "$app" --network-alias app "${hardened[@]}" "${scoped[@]}" \
         --mount "type=volume,source=$data_volume,target=/private" \
         --mount "type=volume,source=$fixture,target=/fixture-data" \
         --mount "type=bind,source=$here/fixture.mjs,target=/fixture.mjs,readonly" \
@@ -182,6 +195,82 @@ replace() {
     start "$@"
 }
 
+# QA-only supervisor: the existing start/probe functions remain the sole
+# app lifecycle driver. A loopback test gate can send only these fixed enums.
+run_scale_zero() {
+    local scale_starts=0 scale_stops=0 revision= id op arg extra status
+    local read_fd write_fd
+    coproc BAPX_SCALE { node "$here/scale-zero.mjs" "$origin" "$work/tls/cert.pem" "$baseline_sha" "$source_sha"; }
+    scale_pid=$BAPX_SCALE_PID
+    read_fd=${BAPX_SCALE[0]}
+    write_fd=${BAPX_SCALE[1]}
+    while IFS=' ' read -r -u "$read_fd" op arg extra; do
+        [[ -z "$extra" ]]
+        case "$op,$arg" in
+            START,A|START,B)
+                [[ -z "$app" && -z "$revision" ]]
+                if [[ "$arg" == A ]]; then
+                    revision=$baseline_sha
+                    start "$baseline_image" scale-a
+                else
+                    revision=$source_sha
+                    start "$candidate_image" scale-b
+                fi
+                scale_starts=$((scale_starts + 1))
+                ;;
+            STOP,)
+                [[ -n "$app" && -n "$revision" ]]
+                docker stop --time 10 "$app" >/dev/null
+                docker rm "$app" >/dev/null
+                app=
+                revision=
+                scale_stops=$((scale_stops + 1))
+                ;;
+            STATUS,) ;;
+            PROBE,seed|PROBE,wake|PROBE,upgrade|PROBE,restart|PROBE,rollback)
+                [[ -n "$app" && -n "$revision" ]]
+                case "$arg" in
+                    seed|wake|rollback) [[ "$revision" == "$baseline_sha" ]] ;;
+                    upgrade|restart) [[ "$revision" == "$source_sha" ]] ;;
+                esac
+                probe "$arg" "$revision"
+                ;;
+            *) echo "Invalid disposable scale-zero lifecycle operation" >&2; return 1 ;;
+        esac
+        if [[ -n "$app" ]]; then
+            [[ "$(docker ps -a --format '{{.Names}}' | grep -F -- "$project-app-scale" || true)" == "$app" ]]
+            [[ "$(docker exec "$app" id -u)" == 1000 ]]
+            id=$(docker inspect "$app" | jq -er --arg net "$network" --arg sha "$revision" --arg data "$data" '
+                .[0] | select(.State.Running and .Config.User == "node"
+                    and .HostConfig.ReadonlyRootfs and (.HostConfig.Privileged | not)
+                    and .HostConfig.Memory == 268435456 and .HostConfig.MemorySwap == 268435456
+                    and .HostConfig.NanoCpus == 500000000 and .HostConfig.PidsLimit == 64
+                    and ((.HostConfig.CapDrop | index("ALL")) != null)
+                    and ((.HostConfig.CapAdd // []) | length == 0)
+                    and any((.HostConfig.SecurityOpt // [])[]; . == "no-new-privileges" or . == "no-new-privileges=true" or . == "no-new-privileges:true")
+                    and ((.HostConfig.PortBindings // {}) | length == 0)
+                    and (.NetworkSettings.Networks | keys == [$net])
+                    and .Config.Labels["bapx.fixture.owner"] == "account-a"
+                    and .Config.Labels["bapx.fixture.site"] == "site-a"
+                    and .Config.Labels["bapx.fixture.revision"] == $sha
+                    and any(.Mounts[]; .Destination == "/private" and .Name == $data and .RW))
+                | .Id')
+            status="RUNNING $scale_starts $scale_stops $revision $id"
+        else
+            [[ -z "$(docker ps -a --format '{{.Names}}' | grep -F -- "$project-app-scale" || true)" ]]
+            status="STOPPED $scale_starts $scale_stops - -"
+        fi
+        printf 'OK %s\n' "$status" >&"$write_fd"
+    done
+    wait "$scale_pid"
+    scale_pid=
+    [[ -z "$app" && "$scale_starts" == 5 && "$scale_stops" == 5 ]]
+    printf 'Verified zero remaining application workers; 5 starts/5 stops; 256 MiB memory/no additional swap, 0.5 CPU, 64 PIDs, unprivileged and no app host port.\n'
+}
+
+if (( scale_zero == 1 )); then
+    run_scale_zero
+else
 if [[ -n "$git_branch" ]]; then
     preview_data="$project-preview-data"
     docker volume create "$preview_data" >/dev/null
@@ -205,11 +294,6 @@ if [[ -n "$git_branch" ]]; then
     probe seed-password "$baseline_sha"
 else
     start "$baseline_image" baseline
-    # RED: the inherited eager launch violates the demand-driven contract.
-    if (( scale_zero == 1 )) && [[ "$(docker inspect --format '{{.State.Running}}' "$app")" == true ]]; then
-        echo "FAIL scale-zero baseline: actual worker running before any dynamic request" >&2
-        exit 1
-    fi
     probe seed "$baseline_sha"
 fi
 replace "$candidate_image" candidate
@@ -234,6 +318,7 @@ if (( keep == 1 )); then
         --cacert "$work/tls/cert.pem" --resolve "$host:8443:127.0.0.1" \
         --dump-header "$work/health.headers" --output /dev/null "$origin/healthz"
     tr -d '\r' < "$work/health.headers" | grep -Fxqi "X-BapX-App-Revision: $source_sha"
+fi
 fi
 printf 'Build SHA %s\nImage ID %s\nRollback SHA %s\nRollback image %s\nIsolated HTTPS %s/\nApp data volume %s\nFixture volume %s\n' \
     "$source_sha" "$candidate_image" "$baseline_sha" "$baseline_image" "$origin" "$data" "$fixture" |

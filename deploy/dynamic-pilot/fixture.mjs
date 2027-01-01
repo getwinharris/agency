@@ -14,6 +14,15 @@ Server.prototype.emit = function (event, ...args) {
     for (const cookie of (headers.cookie ?? "").split(";").map((part) => part.trim()).filter(Boolean)) {
       assert.ok(appCookies.has(cookie.split("=")[0]), "Proxy leaked a foreign cookie");
     }
+    // Only the disposable scale-zero test can ask for a genuinely pending
+    // backend HTTP response. This fixture import is never shipped with apps.
+    if (process.env.BAPX_SCALE_ZERO_FIXTURE === "1" && args[0].method === "GET" && args[0].url === "/__bapx-disposable-hold") {
+      const response = args[1];
+      setTimeout(() => {
+        if (!response.destroyed) response.writeHead(204).end();
+      }, 2200);
+      return true;
+    }
   }
   return emit.call(this, event, ...args);
 };
