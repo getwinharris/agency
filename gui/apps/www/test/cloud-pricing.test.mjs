@@ -41,7 +41,7 @@ test("planned Cloud cards publish monthly allowances and separate mailbox storag
   assert.match(pricing, /project and website files, media uploads, and saved exports/);
   assert.match(pricing, /Rendering and compute allowances remain pending before paid checkout opens/);
   assertNoUnapprovedPlanClaims(pricing);
-  assert.match(pricing, /₹100\/month per GB/);
+  assert.match(pricing, /Additional shared workspace storage costs ₹39\/month per GB/);
   assert.match(pricing, /Each additional 1 GB mailbox costs ₹49\/month and has its own login/);
   assert.match(pricing, /Each extra GB added to an existing mailbox costs ₹49\/month/);
   assert.match(pricing, /One claimable 500 MB mailbox per eligible paid hosted website with a unique verified custom domain/);
@@ -64,7 +64,9 @@ test("mail allowances and ₹49 add-ons match the current guide without activati
   assert.match(guideText, /One claimable 500 MB mailbox per eligible paid hosted website with a unique verified custom domain/);
   assert.match(guideText, /Aliases or additional domains on the same website do not create another included mailbox/);
   assert.match(guideText, /Mail storage is separate from shared workspace storage/);
-  assert.match(guideText, /Extra shared workspace storage is ₹100 per GB per month/);
+  assert.match(guideText, /Extra shared workspace storage is ₹39 per GB per month/);
+  assert.doesNotMatch(guideText, /(?:shared )?workspace storage (?:is|costs) ₹100/i);
+  assert.doesNotMatch(pricing, /(?:shared )?workspace storage (?:is|costs) ₹100/i);
   assert.match(guideText, /Each additional 1 GB mailbox costs ₹49 per month and has its own login/);
   assert.match(guideText, /Each extra GB added to an existing mailbox costs ₹49 per month/);
   assert.match(guideText, /Provisioning and public send\/receive are not live/);

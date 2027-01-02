@@ -205,7 +205,7 @@ export function publicPages() {
     </article>
   </section>
   <section class="download-next download-card">
-    <div><h2>Workspace storage and add-ons</h2><p>Your shared workspace holds project and website files, media uploads, and saved exports. Rendering and compute allowances remain pending before paid checkout opens.</p><p>Additional shared workspace storage costs ₹100/month per GB. Each additional 1 GB mailbox costs ₹49/month and has its own login. Each extra GB added to an existing mailbox costs ₹49/month.</p>
+    <div><h2>Workspace storage and add-ons</h2><p>Your shared workspace holds project and website files, media uploads, and saved exports. Rendering and compute allowances remain pending before paid checkout opens.</p><p>Additional shared workspace storage costs ₹39/month per GB. Each additional 1 GB mailbox costs ₹49/month and has its own login. Each extra GB added to an existing mailbox costs ₹49/month.</p>
     <p>Paid checkout is not open yet. Hosted-site email remains planned and is separate from account verification email. One claimable 500 MB mailbox per eligible paid hosted website with a unique verified custom domain. Aliases or additional domains on the same website do not create another included mailbox. Mail storage is separate from shared workspace storage. There is no free bapX hosting plan or trial.</p></div>
   </section>
   <section class="download-next download-card">

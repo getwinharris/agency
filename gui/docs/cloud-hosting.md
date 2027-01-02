@@ -82,7 +82,7 @@ per eligible site, up to the plan's site limit, not a pooled mailbox quota;
 adding a custom domain to a site does not count as another site. Shared
 workspace storage covers project and website files, media uploads and saved
 exports. It is separate from mail storage. Extra shared workspace storage
-is ₹100 per GB per month. Each additional 1 GB mailbox costs ₹49 per month
+is ₹39 per GB per month. Each additional 1 GB mailbox costs ₹49 per month
 and has its own login. Each extra GB added to an existing mailbox costs ₹49
 per month. Rendering and compute allowances remain pending before paid checkout opens.
 
