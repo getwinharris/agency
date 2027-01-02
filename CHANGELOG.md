@@ -71,6 +71,8 @@ Earlier local-only and free plan entries are historical; they do not describe th
 
 - Add an operator-issued, revocable site connection for reading one project’s selected publication with an MCP client.
 
+- Skip native installer builds for web-only changes to the published release notes. Public web still builds and checks the notes.
+
 - Rehearse email-code signup through an isolated loopback SMTP catcher. Public signup still requires an invitation.
 
 - Add a controlled-inbox staging mode for the bapX VPS SMTP relay. Public email-code signup remains disabled.
