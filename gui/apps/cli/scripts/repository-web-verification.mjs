@@ -23,6 +23,11 @@ const paidPlans = [
 ];
 const legacyFreeOffer = /₹\s*0\b|bapX Free|Solo, local only|Free solo local use|Create free account|Create a free bapX account/i;
 const plannedLaunch = "5 February 2027 (IST)";
+const obsoleteMailboxOffer = /Included mailbox allowance pending|\b(?:\d+|one) (?:business )?mailbox(?:es)? with (?:1|one)\s*GB\b|(?:\bplanned|include[sd]?|with) (?:one |1 )?1 GB (?:business )?mailbox|Each additional mailbox costs ₹100\/month|An extra mailbox is ₹100 per month/i;
+
+function rejectObsoleteMailboxOffer(host, path, content) {
+  if (obsoleteMailboxOffer.test(content.toString())) throw new Error(`${host}${path}: obsolete mailbox allowance or price.`);
+}
 
 function rejectLegacyFreeOffer(host, path, content) {
   if (legacyFreeOffer.test(content.toString())) {
@@ -32,6 +37,7 @@ function rejectLegacyFreeOffer(host, path, content) {
 
 function verifyPaidPlans(host, path, content, homepage) {
   rejectLegacyFreeOffer(host, path, content);
+  rejectObsoleteMailboxOffer(host, path, content);
   const html = content.toString();
   const grid = homepage
     ? html.match(/<div data-price-route="all"[^>]*>([\s\S]*?)<\/div>\s*<div data-price-route="codex"/)?.[1]
@@ -191,7 +197,10 @@ async function verifyWeb(origin, revision) {
     section && ["url", "guide", "title", "text"].every(field => typeof section[field] === "string"))) {
     throw new Error("docs.bapx.in/guide-index.json: invalid search sections.");
   }
-  for (const [slug, markers] of Object.entries(guides)) await page("docs.bapx.in", `/${slug}/`, markers);
+  for (const [slug, markers] of Object.entries(guides)) {
+    const guide = await page("docs.bapx.in", `/${slug}/`, markers);
+    if (slug === "cloud-hosting") rejectObsoleteMailboxOffer("docs.bapx.in", `/${slug}/`, guide);
+  }
   if (!(await page("docs.bapx.in", "/docs.css")).length) throw new Error("docs.bapx.in/docs.css: empty stylesheet.");
   await page("mediahub.bapx.in", "/clients/nebo-lifestyle-clinic/", [/Nebo Lifestyle Clinic/i]);
   await page("admin.bapx.in", "/", ['<h1 id="login-title">Sign in</h1>']);

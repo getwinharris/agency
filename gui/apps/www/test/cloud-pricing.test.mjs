@@ -51,6 +51,19 @@ test("planned Cloud cards publish monthly allowances and separate mailbox storag
 });
 
 
+function assertNoObsoleteMailboxClaims(source) {
+  assert.doesNotMatch(source, /Included mailbox allowance pending|(?:planned|include[sd]?|with) (?:one |1 )?1 GB (?:business )?mailbox|\b(?:\d+|one) (?:business )?mailbox(?:es)? with (?:1|one)\s*GB\b|(?:mailbox|mail storage)[^.!?\n]{0,40}₹100/i, "Obsolete mailbox allowance");
+}
+
+test("obsolete mailbox-first wording is rejected even alongside current allowances", () => {
+  const sources = [publicPages()["pricing/index.html"], readFileSync(new URL("../src/recovered-homepage.html", import.meta.url), "utf8"), readFileSync(new URL("../../../docs/cloud-hosting.md", import.meta.url), "utf8")];
+  for (const source of sources) {
+    for (const obsolete of ["1 mailbox with 1 GB", "5 mailboxes with 1 GB each", "one business mailbox with one GB"]) {
+      assert.throws(() => assertNoObsoleteMailboxClaims(source + "\n" + obsolete), /obsolete mailbox allowance|was expected to not match/i);
+    }
+  }
+});
+
 test("mail allowances and ₹49 add-ons match the current guide without activating mail", () => {
   const guide = readFileSync(new URL("../../../docs/cloud-hosting.md", import.meta.url), "utf8");
   const home = readFileSync(new URL("../src/recovered-homepage.html", import.meta.url), "utf8");
@@ -71,7 +84,7 @@ test("mail allowances and ₹49 add-ons match the current guide without activati
   assert.match(guideText, /Each extra GB added to an existing mailbox costs ₹49 per month/);
   assert.match(guideText, /Provisioning and public send\/receive are not live/);
   for (const source of [home, pricing, guide]) {
-    assert.doesNotMatch(source, /Included mailbox allowance pending|(?:planned|include[sd]?|with) (?:one |1 )?1 GB (?:business )?mailbox|5 mailboxes with 1 GB each|(?:mailbox|mail storage)[^.!?\n]{0,40}₹100/i);
+    assertNoObsoleteMailboxClaims(source);
   }
 });
 
