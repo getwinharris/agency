@@ -7,7 +7,7 @@ import { setTimeout } from "node:timers/promises";
 const origin = new URL(process.env.APP_ORIGIN);
 const ca = await readFile("/tls/cert.pem");
 const client = new Map();
-const email = "owner@example.test";
+const email = process.env.FIXTURE_OWNER_EMAIL || "owner@example.test";
 const enquiry = "Disposable HTTPS enquiry survives replacement.";
 const phase = process.argv[2];
 const expected = process.env.EXPECTED_REVISION;
@@ -57,7 +57,7 @@ async function ready() {
     try {
       const health = await send("/healthz");
       if (health.code === 204 && health.headers["x-bapx-fixture-revision"] === expected) {
-        if (phase === "preview" || phase === "upgrade" || phase === "restart") {
+        if (phase === "preview" || phase === "upgrade" || phase === "restart" || phase === "seed-peer") {
           assert.equal(health.headers["x-bapx-app-revision"], expected, "Unexpected application revision");
         }
         return;
@@ -118,7 +118,7 @@ async function signInWithPassword() {
   secureCookie(result, "session");
 }
 
-async function signInWithFixtureEmail() {
+async function signInWithFixtureEmail(expectedCode = 303) {
   const denied = await send("/auth/email", { body: { email }, requestOrigin: "https://unrelated.example.test" });
   assert.equal(denied.code, 403);
   const signIn = await send("/auth/email", { body: { email } });
@@ -130,8 +130,15 @@ async function signInWithFixtureEmail() {
   const verifyPage = await send(confirmation.pathname + confirmation.search);
   assert.equal(verifyPage.code, 200);
   const verified = await send("/auth/email/verify", { body: { token: hidden(verifyPage.html, "token") } });
-  assert.equal(verified.code, 303);
-  secureCookie(verified, "session");
+  assert.equal(verified.code, expectedCode);
+  if (expectedCode === 303) {
+    secureCookie(verified, "session");
+  } else {
+    assert.equal(expectedCode, 401);
+    assert.equal(client.get("__Host-bapx-app-session"), undefined);
+    assert.equal((await send("/admin")).code, 401);
+    client.clear();
+  }
 }
 
 await ready();
@@ -140,7 +147,14 @@ const signedOut = await send("/admin");
 assert.equal(signedOut.code, 401);
 assert.equal(signedOut.headers["cache-control"], "no-store");
 
-if (phase === "preview") {
+if (phase === "foreign") {
+  const foreign = JSON.parse(await readFile("/foreign-proof/probe.json", "utf8"));
+  client.set("__Host-bapx-app-session", foreign.cookie);
+  const denied = await send(foreign.path);
+  assert.equal(denied.code, 401, "A different site accepted the other private session");
+  assert.ok(!denied.html.includes(enquiry));
+  console.log("Foreign site private session and exact enquiry path denied through strict TLS.");
+} else if (phase === "preview") {
   const home = await send("/");
   assert.equal(home.code, 200);
   assert.equal(home.headers["x-bapx-fixture-revision"], expected, "Unexpected preview homepage revision");
@@ -156,18 +170,29 @@ if (phase === "preview") {
   await signInWithPassword();
   assert.equal((await send("/admin")).code, 200);
   console.log(`Private HTTPS preview served ${expected}; customer denied Admin and owner signed in.`);
-} else if (phase === "seed" || phase === "seed-password") {
+} else if (phase === "seed" || phase === "seed-password" || phase === "seed-peer") {
   if (phase === "seed") await signInWithFixtureEmail();
-  else await signInWithPassword();
+  else {
+    if (phase === "seed-peer") {
+      // A fresh candidate already has a provisioned password owner. Its
+      // unauthenticated email-only claim must fail; the baseline seed is
+      // deliberately unchanged. Sign in with the peer's own password.
+      await signInWithFixtureEmail(401);
+      console.log("Fresh peer candidate refused unauthenticated email-only owner claim.");
+    }
+    await signInWithPassword();
+  }
   const cookie = client.get("__Host-bapx-app-session");
   const path = await submit(enquiry);
   await writeFile(proofPath, JSON.stringify({ cookie, path }), { mode: 0o600 });
-  console.log("Baseline saved an enquiry behind verified TLS. Foreign credentials stayed at the proxy.");
+  console.log(phase === "seed-peer" ? "Peer password owner saved its own enquiry behind verified TLS." : "Baseline saved an enquiry behind verified TLS. Foreign credentials stayed at the proxy.");
 } else {
   const proof = JSON.parse(await readFile(proofPath, "utf8"));
   client.set("__Host-bapx-app-session", proof.cookie);
   await assertEnquiry(proof.path, enquiry);
-  if (phase === "upgrade") {
+  if (phase === "wake") {
+    console.log(`Woke the previous exact revision ${expected}; original enquiry and session retained.`);
+  } else if (phase === "upgrade") {
     await signInWithPassword();
     proof.newPath = await submit(upgradedEnquiry);
     proof.newCookie = client.get("__Host-bapx-app-session");
