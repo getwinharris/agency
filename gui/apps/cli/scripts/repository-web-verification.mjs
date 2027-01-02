@@ -17,9 +17,9 @@ const landingMarkers = [
   'sandbox="allow-scripts"', previewPath, 'id="agent-access"', 'id="faq"',
 ];
 const paidPlans = [
-  ["Smart", "₹500/month", ["1 site, 3 people", "5 GB shared workspace", "1 planned 1 GB business mailbox"], ["1 website · 3 people", "5 GB shared workspace", "1 mailbox with 1 GB"]],
-  ["Pro", "₹2,000/month", ["10 sites, 5 people", "25 GB shared workspace", "Included mailbox allowance pending"], ["10 websites · 5 people", "25 GB shared workspace, including 5 GB bonus", "Included mailbox allowance pending"]],
-  ["Max", "₹5,000/month", ["25 sites, 10 people", "62.5 GB shared workspace", "5 planned 1 GB business mailboxes"], ["25 websites · 10 people", "62.5 GB shared workspace, including a 25% bonus", "5 mailboxes with 1 GB each"]],
+  ["Smart", "₹500/month", ["1 site, 3 people", "5 GB shared workspace", "up to 1 claimable 500 MB mailbox (0.5 GB total mail storage)"], ["1 website · 3 people", "5 GB shared workspace", "Up to 1 claimable 500 MB mailbox (0.5 GB total mail storage)"]],
+  ["Pro", "₹2,000/month", ["10 sites, 5 people", "25 GB shared workspace", "up to 10 claimable 500 MB mailboxes (5 GB total mail storage)"], ["10 websites · 5 people", "25 GB shared workspace, including 5 GB bonus", "Up to 10 claimable 500 MB mailboxes (5 GB total mail storage)"]],
+  ["Max", "₹5,000/month", ["25 sites, 10 people", "62.5 GB shared workspace", "up to 25 claimable 500 MB mailboxes (12.5 GB total mail storage)"], ["25 websites · 10 people", "62.5 GB shared workspace, including a 25% bonus", "Up to 25 claimable 500 MB mailboxes (12.5 GB total mail storage)"]],
 ];
 const legacyFreeOffer = /₹\s*0\b|bapX Free|Solo, local only|Free solo local use|Create free account|Create a free bapX account/i;
 const plannedLaunch = "5 February 2027 (IST)";
@@ -49,11 +49,12 @@ function verifyPaidPlans(host, path, content, homepage) {
   }
 }
 
+const mailboxEligibility = ["One claimable 500 MB mailbox per eligible paid hosted website with a unique verified custom domain", "Aliases or additional domains on the same website do not create another included mailbox", "Mail storage is separate from shared workspace storage"];
 const guides = {
   "build-from-source": [],
   "desktop-packaging": ["<table>"],
   "private-core": ['id="1-install-tools-and-build"', '<pre tabindex="0"><code'],
-  "cloud-hosting": ['id="inspect-a-hosted-website"', 'href="https://app.bapx.in/"'],
+  "cloud-hosting": ['id="inspect-a-hosted-website"', 'href="https://app.bapx.in/"', /One claimable 500 MB mailbox per eligible paid hosted website with a unique\s+verified custom domain/, /Aliases or additional domains on the same website do\s+not create another included mailbox/, /Mail storage is separate from shared\s+workspace storage/, "Up to 1 × 500 MB (0.5 GB total)", "Up to 10 × 500 MB (5 GB total)", "Up to 25 × 500 MB (12.5 GB total)", /Each additional 1 GB mailbox costs ₹49 per month\s+and has its own login/, /Each extra GB added to an existing mailbox costs ₹49\s+per month/, "Provisioning and public send/receive are not live"],
   "project-skills": ['id="install-an-agency-skill-in-native-agents"'],
   "release-notes": [">Verified web deployments</h2>", ">Pending</h2>", />Served SHA <code>[a-f0-9]{40}<\/code><\/li>/],
 };
@@ -153,8 +154,8 @@ async function verifyWeb(origin, revision) {
       throw new Error(`${host}/: unexpected local workspace fixture.`);
     }
     verifyPaidPlans(host, "/", homepage, true);
-    checkPage({ status: 200, body: homepage }, host, "/", [plannedLaunch, "Paid checkout is not open", "Your API provider may charge separately"]);
-    const pricing = await page(host, "/pricing/", [plannedLaunch, "Paid checkout is not open yet", "There is no free bapX hosting plan or trial", "Use your own authorized, supported agent plan or API key", "Your AI provider’s own charges remain separate", "Rendering and compute allowances remain pending before paid checkout opens", "no separate bapX AI-credit subscription or additional generation-service subscription is required for the planned launch", "₹100/month per GB", "Each additional mailbox costs ₹100/month"]);
+    checkPage({ status: 200, body: homepage }, host, "/", [plannedLaunch, "Paid checkout is not open", "Your API provider may charge separately", ...mailboxEligibility]);
+    const pricing = await page(host, "/pricing/", [plannedLaunch, "Paid checkout is not open yet", "There is no free bapX hosting plan or trial", "Use your own authorized, supported agent plan or API key", "Your AI provider’s own charges remain separate", "Rendering and compute allowances remain pending before paid checkout opens", "no separate bapX AI-credit subscription or additional generation-service subscription is required for the planned launch", "₹100/month per GB", "Each additional 1 GB mailbox costs ₹49/month and has its own login", "Each extra GB added to an existing mailbox costs ₹49/month", "Hosted-site email remains planned", ...mailboxEligibility]);
     verifyPaidPlans(host, "/pricing/", pricing, false);
     for (const [path, content] of [["/", homepage], ["/pricing/", pricing]]) {
       checkPage({ status: 200, body: content }, host, path, ['href="https://app.bapx.in/"']);
